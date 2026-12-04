@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { wireVariant } from './rpc-openapi.mjs';
 
 const swiftTypes = new Map([
   ['String', 'String'],
@@ -8,10 +9,6 @@ const swiftTypes = new Map([
 ]);
 const swiftType = type => swiftTypes.get(type) ?? `\`${type}\``;
 const camelCase = name => name.replace(/_([a-z0-9])/g, (_, next) => next.toUpperCase());
-
-function wireVariant(name) {
-  return name.replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2').replace(/([a-z0-9])([A-Z])/g, '$1_$2').toUpperCase();
-}
 
 function swiftEnum({ name, variants }) {
   const cases = variants.map(variant => {

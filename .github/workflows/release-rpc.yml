@@ -1,0 +1,125 @@
+name: Release Rust server and HTTP clients
+
+on:
+  workflow_call:
+    inputs:
+      manifest:
+        type: string
+        default: rust-inside.json
+      version:
+        type: string
+      dry_run:
+        type: boolean
+        default: false
+    secrets:
+      tools_token:
+        required: false
+      distribution_token:
+        required: false
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      repositories: ${{ steps.clients.outputs.repositories }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: source
+          persist-credentials: false
+          submodules: recursive
+      - &checkout-tools
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          token: ${{ secrets.tools_token || github.token }}
+          path: tools
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - id: clients
+        name: Select client packages
+        env:
+          MANIFEST: ${{ inputs.manifest }}
+        run: |
+          node --input-type=module >> "$GITHUB_OUTPUT" <<'JS'
+          import { readFileSync } from 'node:fs';
+          import { resolve } from 'node:path';
+          import { parseManifest } from './tools/scripts/sdk/generate.mjs';
+          const manifest = JSON.parse(readFileSync(resolve('source', process.env.MANIFEST)));
+          const { repositories } = parseManifest(manifest, { rpc: true });
+          console.log('repositories=' + JSON.stringify(repositories));
+          console.log('generate_openapi_clients=' + Boolean(repositories.android || repositories.flutter || repositories.web));
+          JS
+      - if: steps.clients.outputs.generate_openapi_clients == 'true'
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - if: steps.clients.outputs.generate_openapi_clients == 'true'
+        run: bash tools/scripts/sdk/install-openapi-generator.sh "$RUNNER_TEMP/openapi-generator.jar"
+      - id: release
+        working-directory: source
+        env:
+          VERSION: ${{ inputs.version }}
+          MANIFEST: ${{ inputs.manifest }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          RUST_INSIDE_TOOLS_REPOSITORY: ${{ job.workflow_repository }}
+          RUST_INSIDE_TOOLS_TOKEN: ${{ secrets.tools_token }}
+          CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
+          OPENAPI_GENERATOR_JAR: ${{ runner.temp }}/openapi-generator.jar
+        run: |
+          set -euo pipefail
+          git config --global "credential.$GITHUB_SERVER_URL.useHttpPath" true
+          git config --global --add "credential.$GITHUB_SERVER_URL.helper" '!bash "$GITHUB_WORKSPACE/tools/scripts/sdk/tools-credential.sh"'
+          version="${VERSION:-${GITHUB_REF_NAME#v}}"
+          [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          [[ "$DRY_RUN" == true || "$GITHUB_REF" == "refs/tags/v$version" ]]
+          node ../tools/scripts/sdk/build-rpc-release.mjs "$MANIFEST" ../artifacts "$version" "$GITHUB_REPOSITORY@$GITHUB_SHA"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: rust-service-release
+          path: artifacts/
+          if-no-files-found: error
+          include-hidden-files: true
+          overwrite: true
+
+  publish:
+    if: ${{ !inputs.dry_run }}
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: rust-inside-release-${{ github.repository }}-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - *checkout-tools
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v7
+        with:
+          name: rust-service-release
+          path: artifacts
+      - name: Attach Rust server and API contract to the service tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/scripts/sdk/publish-rpc-server.sh "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" artifacts/server
+      - name: Publish client packages
+        env:
+          RUST_INSIDE_VERSION: ${{ needs.build.outputs.version }}
+          RUST_INSIDE_SOURCE: ${{ github.repository }}@${{ github.sha }}
+          RUST_INSIDE_BACKEND: rust
+          RUST_INSIDE_RELEASE_TOKEN: ${{ secrets.distribution_token }}
+          IOS_REPOSITORY: ${{ fromJSON(needs.build.outputs.repositories).ios }}
+          ANDROID_REPOSITORY: ${{ fromJSON(needs.build.outputs.repositories).android }}
+          WEB_REPOSITORY: ${{ fromJSON(needs.build.outputs.repositories).web }}
+          FLUTTER_REPOSITORY: ${{ fromJSON(needs.build.outputs.repositories).flutter }}
+        run: node tools/scripts/sdk/distribute.mjs artifacts

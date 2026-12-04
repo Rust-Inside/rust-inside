@@ -2,12 +2,8 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const [metadata, platform, project] = process.argv.slice(2);
-const compileTask = {
-  backend: 'compileTestKotlin',
-  android: ':compileReleaseUnitTestKotlin',
-}[platform];
-if (!metadata || !project || !compileTask) {
-  throw new Error('Usage: write-kotlin-api-check.mjs <sdk.json> <backend|android> <Gradle project>');
+if (!metadata || !project || platform !== 'android') {
+  throw new Error('Usage: write-kotlin-api-check.mjs <sdk.json> android <Gradle project>');
 }
 
 const sdk = JSON.parse(await readFile(metadata, 'utf8'));
@@ -32,5 +28,5 @@ private val requiredRustInsideApi = listOf<kotlin.reflect.KFunction<*>>(
 ${symbols.map(symbol => `    ${symbol.reference},`).join('\n')}
 )
 `);
-  console.log(compileTask);
+  console.log(':compileReleaseUnitTestKotlin');
 }

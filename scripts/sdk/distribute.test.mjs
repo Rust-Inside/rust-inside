@@ -12,7 +12,7 @@ async function packages(t) {
   const directory = await mkdtemp(join(tmpdir(), 'rust-inside-distribute-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   for (const [platform, name] of Object.entries({
-    backend: 'backend.tgz', ios: 'SDK.xcframework.zip', android: 'android.aar', web: 'web.tgz',
+    ios: 'SDK.xcframework.zip', android: 'android.aar', web: 'web.tgz',
   })) {
     const artifact = join(directory, `rust-inside-${platform}`);
     await mkdir(artifact);
@@ -24,10 +24,10 @@ async function packages(t) {
   await writeFile(join(swift, 'Sources', 'SDK', 'SDK.swift'), 'public func sdk() {}');
 
   return {
-    backend: 'node',
+    backend: 'rust',
     version: '1.2.3', source: `team/core@${'a'.repeat(40)}`, directory,
     destinations: {
-      backend: 'team/backend-sdk', ios: 'https://github.com/team/ios-sdk.git',
+      ios: 'https://github.com/team/ios-sdk.git',
       android: 'team/android-sdk', web: 'team/web-sdk',
     },
   };
@@ -124,21 +124,21 @@ function githubFixture() {
   return { api, published, repositories, countUploads: () => uploads, block: name => { blocked = name; } };
 }
 
-test('publishes one version to four requested repositories and resumes a partial release', async t => {
+test('publishes one version to three requested repositories and resumes a partial release', async t => {
   const options = await packages(t);
   const plans = await planDistribution(options);
   const remote = githubFixture();
-  remote.block('ios-sdk');
+  remote.block('android-sdk');
   await assert.rejects(publishDistribution(remote.api, plans), /HTTP 503/);
-  assert.deepEqual(remote.published, ['backend-sdk']);
-  assert.equal(remote.countUploads(), 4);
+  assert.deepEqual(remote.published, ['ios-sdk']);
+  assert.equal(remote.countUploads(), 3);
   assert.deepEqual(remote.repositories.get('ios-sdk').release.assets.map(asset => asset.name), ['SDK.xcframework.zip']);
 
   remote.block(null);
   const urls = await publishDistribution(remote.api, plans);
-  assert.deepEqual(remote.published, ['backend-sdk', 'ios-sdk', 'android-sdk', 'web-sdk']);
-  assert.equal(remote.countUploads(), 4);
-  assert.equal(urls.length, 4);
+  assert.deepEqual(remote.published, ['ios-sdk', 'android-sdk', 'web-sdk']);
+  assert.equal(remote.countUploads(), 3);
+  assert.equal(urls.length, 3);
 
   await writeFile(join(options.directory, 'rust-inside-web', 'web.tgz'), 'different build');
   await assert.rejects(publishDistribution(remote.api, await planDistribution(options)), /belongs to another build/);
@@ -146,10 +146,10 @@ test('publishes one version to four requested repositories and resumes a partial
 
 test('validates all platform inputs and allows packages to share a destination', async t => {
   const options = await packages(t);
-  options.destinations.web = 'https://github.com/TEAM/backend-sdk/';
+  options.destinations = { android: 'team/android-sdk', web: 'https://github.com/TEAM/android-sdk/' };
   const [combined] = await planDistribution(options);
-  assert.deepEqual(combined.platforms, ['backend', 'web']);
-  assert.deepEqual(combined.assets.map(asset => asset.name), ['backend.tgz', 'web.tgz']);
+  assert.deepEqual(combined.platforms, ['android', 'web']);
+  assert.deepEqual(combined.assets.map(asset => asset.name), ['android.aar', 'web.tgz']);
 
   options.destinations.web = 'https://example.com/team/sdk';
   await assert.rejects(planDistribution(options), /Expected a GitHub repository/);
@@ -182,18 +182,16 @@ test('a release commit keeps the destination license and guides alongside the cu
 test('a backend type is required even when the release only ships a web package', async t => {
   const options = await packages(t);
   await assert.rejects(planDistribution({ ...options, backend: undefined }), /backend is required/);
-  await assert.rejects(planDistribution({ ...options, backend: 'rust' }), /omit the backend/);
-  for (const platform of ['backend', 'ios', 'android']) {
+  await assert.rejects(planDistribution({ ...options, destinations: { backend: 'team/backend' } }), /omit the backend/);
+  for (const platform of ['ios', 'android']) {
     await rm(join(options.directory, 'rust-inside-' + platform), { recursive: true });
   }
   options.destinations = { backend: null, ios: '', web: 'team/web-sdk' };
-  for (const backend of ['node', 'jvm', 'rust']) {
-    const plans = await planDistribution({ ...options, backend });
-    assert.deepEqual(plans.map(plan => plan.platforms), [['web']]);
-    const remote = githubFixture();
-    await publishDistribution(remote.api, plans);
-    assert.deepEqual([...remote.repositories.keys()], ['web-sdk']);
-  }
+  const plans = await planDistribution(options);
+  assert.deepEqual(plans.map(plan => plan.platforms), [['web']]);
+  const remote = githubFixture();
+  await publishDistribution(remote.api, plans);
+  assert.deepEqual([...remote.repositories.keys()], ['web-sdk']);
   for (const invalid of [false, '   ', 'http://wrong.url']) {
     options.destinations.web = invalid;
     await assert.rejects(planDistribution(options), /Expected a GitHub repository/);
@@ -215,31 +213,19 @@ test('an empty release succeeds without an artifact directory or a token', async
   const version = '1.2.3';
   const source = 'team/core@' + 'a'.repeat(40);
   for (const destinations of [undefined, null, {}, { backend: null, android: '', ios: null }]) {
-    assert.deepEqual(await planDistribution({ backend: 'node', version, source, destinations }), []);
+    assert.deepEqual(await planDistribution({ backend: 'rust', version, source, destinations }), []);
   }
   const script = fileURLToPath(new URL('./distribute.mjs', import.meta.url));
   for (const dryRun of ['true', 'false']) {
     const stdout = execFileSync(process.execPath, [script], {
       encoding: 'utf8',
       env: {
-        RUST_INSIDE_VERSION: version, RUST_INSIDE_SOURCE: source, RUST_INSIDE_BACKEND: 'jvm',
+        RUST_INSIDE_VERSION: version, RUST_INSIDE_SOURCE: source, RUST_INSIDE_BACKEND: 'rust',
         RUST_INSIDE_DRY_RUN: dryRun, BACKEND_REPOSITORY: '', WEB_REPOSITORY: '',
       },
     });
     assert.match(stdout, /No package destinations configured/);
   }
-});
-
-test('a JVM release needs both the JAR and its matching Ivy descriptor', async t => {
-  const options = { ...await packages(t), backend: 'jvm' };
-  const directory = join(options.directory, 'rust-inside-backend');
-  await assert.rejects(planDistribution(options), /versioned JAR/);
-  await rm(join(directory, 'backend.tgz'));
-  await writeFile(join(directory, 'catalog-jvm-1.2.3.jar'), 'jar');
-  await assert.rejects(planDistribution(options), /matching Gradle Ivy descriptor/);
-  await writeFile(join(directory, 'catalog-jvm-1.2.3.xml'), 'descriptor');
-  const [backend] = await planDistribution(options);
-  assert.deepEqual(backend.assets.map(asset => asset.name), ['catalog-jvm-1.2.3.jar', 'catalog-jvm-1.2.3.xml']);
 });
 
 test('Flutter Pub can resolve its sources and binary files from the tag, including in a shared iOS repository', async t => {

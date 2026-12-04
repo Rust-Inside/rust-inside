@@ -25,38 +25,23 @@ async function releasePlan(t, backend, repositories) {
 
 test('only configured packages enter the build matrix', async t => {
   for (const [backend, repositories, expected] of [
-    ['jvm', { ios: 'team/ios', backend: null }, ['ios']],
-    ['node', { android: 'team/android' }, ['android']],
-    ['node', { backend: 'team/node' }, ['js']],
-    ['jvm', { web: 'team/web' }, ['js']],
+    ['rust', { ios: 'team/ios', backend: null }, ['ios']],
+    ['rust', { android: 'team/android' }, ['android']],
+    ['rust', { web: 'team/web' }, ['js']],
     ['rust', { backend: null, ios: 'team/ios', web: 'team/web' }, ['js', 'ios']],
-    ['jvm', { flutter: 'team/flutter' }, ['flutter-ios', 'flutter-android']],
+    ['rust', { flutter: 'team/flutter' }, ['flutter-ios', 'flutter-android']],
   ]) {
     const { values, jobs } = await releasePlan(t, backend, repositories);
     assert.deepEqual(jobs.map(job => job.platform), expected);
     assert.equal(values.has_packages, 'true');
-    assert.equal(values.build_jvm, 'false');
     assert.equal(values.build_flutter, String(Boolean(repositories.flutter)));
-    assert.deepEqual(jobs.filter(job => job.jvm_native), []);
-  }
-});
-
-test('a JVM JAR includes all three host libraries independently of iOS distribution', async t => {
-  for (const ios of [null, 'team/ios']) {
-    const { values, jobs } = await releasePlan(t, 'jvm', { backend: 'team/server', ios });
-    assert.equal(values.build_jvm, 'true');
-    assert.deepEqual(jobs.filter(job => job.jvm_native).map(job => job.platform),
-      [ios ? 'ios' : 'jvm-macos', 'jvm-x64', 'jvm-arm64']);
-    assert.equal(jobs.length, 3);
-    assert.equal(Boolean(jobs.find(job => job.targets)), Boolean(ios));
   }
 });
 
 test('an empty destination set needs no Rust project and schedules no builds', async t => {
-  const { values, jobs, summary } = await releasePlan(t, 'jvm', null);
+  const { values, jobs, summary } = await releasePlan(t, 'rust', null);
   assert.deepEqual(jobs, []);
   assert.equal(values.has_packages, 'false');
-  assert.equal(values.build_jvm, 'false');
   assert.match(await readFile(summary, 'utf8'), /No package repositories selected/);
 });
 
@@ -66,7 +51,7 @@ test('the final summary identifies the packages that can call each exported API'
   const summary = join(dir, 'summary');
   const sdk = join(dir, 'sdk.json');
   await writeFile(sdk, JSON.stringify({
-    name: 'account-core', corePackage: 'account-core', backend: 'jvm', repositories: { flutter: 'team/flutter' },
+    name: 'account-core', corePackage: 'account-core', backend: 'rust', repositories: { flutter: 'team/flutter' },
     exports: [{ jsName: 'serverOnly', args: {}, returns: 'String', path: 'server_only', platforms: ['backend'] }],
     clients: [{ name: 'AccountClient', methods: [{ jsName: 'getMe', args: {}, returns: 'Me', async: true, platforms: ['ios', 'android', 'flutter'] }] }],
   }));

@@ -1,10 +1,13 @@
-# Rust Inside core template
+# Rust service template
 
-Copy this directory into a new Rust repository, change the package name in `Cargo.toml`, and run `cargo check`.
+Copy this directory to a service repository. The Rust function in `src/api.rs` handles `POST /rpc/formatHandle`; `src/main.rs` runs the generated Axum router. Set your SDK repositories in `rust-inside.json` to publish HTTP clients.
 
-- `src/client/` holds code that SDKs run in the client. Add a platform submodule such as `src/client/ios.rs` when you need it.
-- `src/server/` holds server logic.
-- `src/common/` holds code used on both sides.
-- `src/api.rs` exposes the functions named in `rust-inside.json`.
+With Rust Inside checked out beside your service, run from the service directory:
 
-This example uses `exports` to send `format_handle` to the app and web SDKs and `same_handle` to the server SDK. Both functions normalize handles with the same helper. Add your SDK repositories to `repositories` when you are ready to publish.
+```sh
+cargo generate-lockfile
+node ../rust-inside/scripts/sdk/generate-rpc.mjs rust-inside.json generated
+RUST_INSIDE_ROUTES="$PWD/generated/routes.rs" cargo run --locked
+```
+
+Commit Cargo.lock and install the release workflow from the Rust Inside repository's `templates/release.yml`.

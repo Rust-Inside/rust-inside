@@ -4,7 +4,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:pat
 import { fileURLToPath } from 'node:url';
 import { repositoryName, requireBackend } from './distribute.mjs';
 import { discoverApi, selectedPlatforms } from './discover-api.mjs';
-import { rpcWrapperSource, wrapperSource } from './wrapper-source.mjs';
+import { wrapperSource } from './wrapper-source.mjs';
 
 const platforms = ['backend', 'ios', 'android', 'flutter', 'web'];
 const scalarTypes = ['bool', 'i8', 'u8', 'i16', 'u16', 'i32', 'u32', 'i64', 'u64', 'f32', 'f64', 'String'];
@@ -62,8 +62,8 @@ export function parseManifest(input, { rpc = false } = {}) {
   const backend = requireBackend(input.backend);
   const destinations = input.repositories ?? {};
   fields(destinations, platforms, 'repositories');
-  if (backend === 'rust' && destinations.backend != null) {
-    throw new Error('Omit repositories.backend or set it to null for backend "rust": Cargo consumes the core repository directly');
+  if (destinations.backend != null) {
+    throw new Error('Omit repositories.backend or set it to null for backend "rust": release the server from the service repository');
   }
   const repositories = {};
   for (const [platform, destination] of Object.entries(destinations)) {
@@ -88,7 +88,8 @@ export function parseManifest(input, { rpc = false } = {}) {
   }
   const config = { crate, name: input.name, backend, repositories };
   if (input.requiredApi !== undefined) {
-    validateRequirements(input.requiredApi, rpc ? ['ios', 'backend'] : Object.keys(repositories));
+    const destinations = Object.keys(repositories);
+    validateRequirements(input.requiredApi, rpc ? ['ios', 'backend', ...destinations] : destinations);
     config.requiredApi = input.requiredApi;
   }
   if (input.api !== undefined) {
@@ -185,9 +186,9 @@ function warnEmptySdk(platform) {
   else console.warn(`Warning: ${message}`);
 }
 
-function adapterFor(platform, backend) {
+function adapterFor(platform) {
   if (platform === 'flutter') return 'flutter';
-  if (platform === 'web' || (platform === 'backend' && backend === 'node')) return 'wasm';
+  if (platform === 'web') return 'wasm';
   return 'mobile';
 }
 
@@ -236,7 +237,7 @@ async function writeWorkspace(out, members, sdk, crateDirectory, workspaceRoot) 
       if (asyncClients) cargo.push('wasm-bindgen-futures = "=0.4.80"');
     }
     await writeFile(join(directory, 'Cargo.toml'), cargo.join('\n') + '\n');
-    await writeFile(join(directory, 'src/lib.rs'), sdk.rpc ? rpcWrapperSource(sdk) : wrapperSource(sdk, mobile));
+    await writeFile(join(directory, 'src/lib.rs'), wrapperSource(sdk, mobile));
   }
 
   try {
@@ -251,8 +252,8 @@ async function writeWorkspace(out, members, sdk, crateDirectory, workspaceRoot) 
 export async function generate(manifestFile, outputDirectory, { rpc = false } = {}) {
   const manifestPath = await realpath(manifestFile);
   const config = parseManifest(JSON.parse(await readFile(manifestPath, 'utf8')), { rpc });
-  if (rpc && (config.backend !== 'jvm' || !config.api)) {
-    throw new Error('RPC generation requires backend "jvm" and a Rust api file');
+  if (rpc && !config.api) {
+    throw new Error('RPC generation requires a Rust api file');
   }
   if (!rpc && !Object.keys(config.repositories).length) return null;
   const crateFile = await realpath(resolve(dirname(manifestPath), config.crate));
@@ -340,10 +341,11 @@ export async function generate(manifestFile, outputDirectory, { rpc = false } = 
       throw new Error('RpcContext must declare public String fields principal and request_id');
     }
     const sdk = {
-      ...describe({ exports }, {}), rpc: true, records, enums, version: producer.version,
+      ...describe({ exports }, config.repositories), rpc: true, records, enums, version: producer.version,
+      crateLibrary: libraryTarget.name.replaceAll('-', '_'),
       ...(Object.keys(config.requiredApi ?? {}).length ? { requiredApi: config.requiredApi } : {}),
     };
-    await writeWorkspace(out, ['mobile'], sdk, crateDirectory, metadata.workspace_root);
+    await writeFile(join(out, 'sdk.json'), JSON.stringify(sdk, null, 2) + '\n');
     return sdk;
   }
   const scoped = api.exports.some(fn => fn.platforms) || api.records?.some(record => record.platforms) ||
@@ -361,7 +363,7 @@ export async function generate(manifestFile, outputDirectory, { rpc = false } = 
     }
     const repository = config.repositories[platform];
     repositories[platform] = repository;
-    const adapter = adapterFor(platform, config.backend);
+    const adapter = adapterFor(platform);
     if (scoped || platform === 'flutter') {
       const target = describe(surface, { [platform]: repository });
       // Two scoped adapters can target the same architecture and Cargo target directory.

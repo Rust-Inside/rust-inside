@@ -1,86 +1,77 @@
-# Rust Inside 사용법
+# Rust API 서버와 호출용 SDK
 
-[English](usage.md) | [저장소 개요](../README.ko.md)
+[English](usage.md) · [저장소 개요](../README.ko.md)
 
-SDK에서 공개할 Rust API와 배포 대상을 정하고, 시험 빌드를 거쳐 버전 태그로 배포합니다.
+## Rust에서 API 작성하기
 
-## 내 Rust 프로젝트에서 SDK 배포하기
-
-1. `src/lib.rs`에 `pub mod api;`를 선언하고 공개할 함수나 메서드를 `src/api.rs`에 둡니다. [API 설계](#rust-코어-설계하기)
-2. `Cargo.toml` 옆에 `rust-inside.json`을 만들고 `api`, `backend`, 플랫폼별 배포 주소를 적습니다. [설정 예제](#코어-프로젝트-연결)
-3. 릴리스 워크플로를 추가하고 GitHub Actions에서 시험 빌드를 실행합니다. [첫 배포 설정](#첫-배포-설정)
-4. 배포 토큰을 등록하고 코어에 `v0.1.0` 같은 태그를 푸시합니다. SDK 저장소의 **Releases**에서 버전을 확인하고 패키지 관리자로 설치하세요. [플랫폼별 설치 가이드](#플랫폼별-설치와-사용법)
-
-워크플로는 태그의 Rust 커밋에서 바인딩과 플랫폼별 바이너리를 빌드해 함께 배포합니다. 브라우저용 바이너리는 WebAssembly입니다. 각 릴리스에 빌드에 사용한 코어 커밋을 기록합니다.
-
-## Rust 코어 설계하기
-
-### 선택형 프로젝트 템플릿으로 시작하기
-
-새 저장소에는 [코어 템플릿](../templates/core)을 복사해 `src/client/`, `src/server/`, `src/common/` 구조로 시작할 수 있습니다. 플랫폼 전용 코드가 생기면 `client/`에 하위 모듈을 추가하세요. SDK에서 공개할 함수는 `src/api.rs`에 두면 되고, 기존 프로젝트는 지금 쓰는 구조를 유지할 수 있습니다.
-
-앱이 전체 문제 ID와 푼 문제 ID를 넘기면 코어가 남은 ID를 순서대로 반환합니다. 공개 함수의 이름과 서명을 유지하면 내부 구현을 여러 모듈이나 crate로 나눠도 같은 방식으로 호출할 수 있습니다.
+새 서비스 저장소에 [서비스 템플릿](../templates/core)을 복사합니다. `src/lib.rs`가 공개하는 `api` 모듈에 동기 함수를 작성하고 `#[rust_inside::server]`를 붙입니다. `src/main.rs`는 생성된 Axum 라우터를 실행합니다. 인증 미들웨어와 DB 접근 코드도 같은 서비스에 둡니다.
 
 ```rust
-// src/lib.rs
-mod questions;
-pub mod api;
-
-// src/questions.rs
-use std::collections::HashSet;
-
-pub(crate) fn unanswered(ids: Vec<String>, answered: &[String]) -> Vec<String> {
-    let answered: HashSet<&str> = answered.iter().map(String::as_str).collect();
-    ids.into_iter().filter(|id| !answered.contains(id.as_str())).collect()
-}
-
-// src/api.rs
-pub fn unanswered_ids(ids: Vec<String>, answered: Vec<String>) -> Vec<String> {
-    crate::questions::unanswered(ids, &answered)
+#[rust_inside::server]
+pub fn format_handle(handle: String) -> String {
+    format!("@{}", handle.trim().trim_start_matches('@').to_lowercase())
 }
 ```
 
-`"api": "src/api.rs"`로 설정하면 Swift에서 `unansweredIds`를 호출합니다. 목록을 비교하는 `questions::unanswered`는 `pub(crate)`이므로 호출 범위가 같은 crate로 제한됩니다.
+Node.js 22 이상과 안정 버전 Rust가 필요합니다. 아래 명령은 Rust Inside를 서비스 저장소 옆에 체크아웃한 경우입니다. 처음 생성한 서비스에서는 Cargo.lock을 생성해 커밋하세요.
 
-### `pub fn`이면 앱에도 공개되나요?
+```sh
+cargo generate-lockfile
+node ../rust-inside/scripts/sdk/generate-rpc.mjs rust-inside.json generated
+RUST_INSIDE_ROUTES="$PWD/generated/routes.rs" cargo run --locked
+```
 
-| 설정 방식 | 플랫폼 SDK에서 직접 호출할 수 있는 함수 |
-| --- | --- |
-| `api` | crate 루트의 `pub mod api`와 그 아래 공개 모듈에 선언한 함수 중 생성기가 지원하는 `pub fn` |
-| `exports` | 설정에 경로를 적은 공개 함수 |
-| 기존 iOS `uniffi` | `#[uniffi::export]` 등으로 UniFFI에 공개한 함수 |
+다른 터미널에서 호출하면 `"@martin"`을 반환합니다.
 
-SDK는 API 모듈에서 공개한 함수를 노출합니다. Rust 서버가 다른 crate를 Cargo로 직접 가져오면 그 crate의 `pub` 함수도 호출할 수 있습니다.
+```sh
+curl http://127.0.0.1:8080/rpc/formatHandle \
+  -H 'Content-Type: application/json' -d '{"handle":" Martin "}'
+```
 
-`api`나 `exports`에 동기 함수를 공개할 때 `HashMap`, `Option<T>`, 사용자 정의 오류를 지원 타입으로 바꿔 전달하세요. 비동기 클라이언트는 `Result<Me, String>`을 반환할 수 있습니다. iOS 전용 UniFFI 프로젝트는 기존 레코드와 오류 타입을 Swift에서 쓸 수 있습니다. [지원하는 함수 형태](#sdk에서-호출할-함수-지정하기) · [기존 UniFFI로 iOS 배포](#ios용-swift-패키지만-배포하기)
+생성기는 빈 출력 디렉터리를 사용합니다. 각 실행은 Rust 서버 라우트, `swift/`의 SwiftPM 소스 패키지, `openapi.json`을 생성합니다. RPC 입력과 반환값에는 `String`, `i32`, `i64`, 필드 없는 enum 및 이 타입들로 구성된 공개 구조체를 쓸 수 있습니다. `Result<T, String>`은 성공 시 T를 반환하고 실패 시 HTTP 500을 반환합니다. JSON 키는 Rust 필드명, enum 값은 `SCREAMING_SNAKE_CASE`입니다.
 
-코어와 의존성은 대상 플랫폼에서 빌드되고 동작해야 합니다. 브라우저용 Wasm에서 `std::fs`는 컴파일돼도 파일 읽기에 실패합니다. 플랫폼에서 파일을 읽어 Rust에 데이터를 넘기세요. `#[rust_inside::server]`로 서버 SDK에만 함수를 노출할 수 있고, OS 전용 코드는 `cfg`, 타깃별 의존성, 별도 crate로 나눌 수 있습니다. 공통 로직은 Rust 단위 테스트, 플랫폼 기능은 해당 SDK에서 확인하세요. [Rust의 Wasm 타깃 지원 범위](https://doc.rust-lang.org/rustc/platform-support/wasm32-unknown-unknown.html)
+## 인증과 저장
 
-## 코어 프로젝트 연결
+서버에서 인증한 사용자가 필요하면 함수 인자에 `RpcContext`를 추가합니다. 구조체에는 `principal: String`과 `request_id: String` 공개 필드를 둡니다. 인증 미들웨어가 검증한 사용자를 `rpc::Principal`로 요청에 넣으면 라우터가 요청 ID를 생성해 함수에 전달합니다. SDK에는 클라이언트가 제공할 인자만 나타납니다. 동기 Rust 함수는 Tokio의 블로킹 작업에서 실행됩니다. [인증 미들웨어](../examples/rust-report/src/main.rs) · [SQLite 저장](../examples/rust-report/src/server/mod.rs)
 
-`Cargo.toml` 옆에 `rust-inside.json`을 두고 `api`에 공개 모듈 경로를 적으세요. `repositories`의 주소는 팀의 배포 저장소로 바꿉니다. [샘플 설정 파일](https://github.com/Rust-Inside/sample-rust-core/blob/main/rust-inside.json)
+기존 JVM 또는 Node 서버 설정을 이전하려면 인증·저장을 Rust 서버에 연결하고 `backend`를 `rust`로 변경한 뒤 `repositories.backend`를 제거하세요. 신고 예제는 기존 Swift의 호출 형태와 JSON 필드명을 유지합니다.
+
+## 빌드와 배포
+
+Cargo.toml 옆에 아래처럼 `rust-inside.json`을 둡니다. SDK를 배포할 플랫폼의 저장소만 적습니다. 빈 객체여도 서버와 API 명세를 빌드합니다. 워크스페이스에서는 `crate`로 서비스의 Cargo.toml 경로를 지정하고, 실행 파일이 여러 개면 Cargo의 `package.default-run`으로 서버를 선택합니다.
 
 ```json
 {
+  "backend": "rust",
   "api": "src/api.rs",
-  "backend": "jvm",
   "repositories": {
-    "ios": "your-org/my-core-ios",
-    "android": "your-org/my-core-android",
-    "flutter": "your-org/my-core-flutter",
-    "web": "your-org/my-core-web",
-    "backend": "your-org/my-core-server"
-  }
+    "ios": "your-org/reports-ios",
+    "android": "your-org/reports-android",
+    "flutter": "your-org/reports-flutter",
+    "web": "your-org/reports-web"
+  },
+  "requiredApi": { "backend": ["report"], "ios": ["report"] }
 }
 ```
 
-- 필수 항목인 `backend`에는 `jvm`(JAR), `node`(npm), `rust`(Cargo로 원본 crate 사용) 중 하나를 넣습니다. `rust`를 고르면 `repositories.backend`는 생략하거나 `null`로 둡니다.
-- 주소는 `owner/repo` 또는 GitHub HTTPS URL을 씁니다. 키를 생략하거나 `null`로 설정하면 건너뜁니다. 같은 주소를 쓰는 플랫폼의 패키지는 한 릴리스에 모입니다.
-- 배포 주소를 설정한 플랫폼에 공개 API가 없으면 경고를 출력하고 해당 패키지를 건너뜁니다. SDK에 반드시 들어가야 할 메서드는 `"requiredApi": {"ios": ["AccountClient.getMe"]}`처럼 생성된 이름을 적으세요. 필수 메서드가 빠지면 생성기가 실패하므로 릴리스 워크플로와 생성기를 실행하는 CI에서 잡힙니다.
-- 워크스페이스에서는 `"crate": "crates/my-core/Cargo.toml"`로 빌드할 멤버를 지정합니다. SDK 이름은 Cargo 패키지 이름을 따르며 `name`으로 바꿀 수 있습니다.
-- 편집기 자동 완성에는 코어 저장소에 스키마를 복사하고 `"$schema": "./rust-inside.schema.json"`을 추가하세요. [설정 스키마](../rust-inside.schema.json)
+1. [릴리스 템플릿](../templates/release.yml)을 서비스의 `.github/workflows/release.yml`에 복사하고 Rust Inside 커밋을 고정합니다. SDK 저장소마다 기본 브랜치에 첫 커밋을 둡니다. 서비스 저장소의 Actions 시크릿 `RUST_INSIDE_RELEASE_TOKEN`에 SDK 저장소의 Contents 쓰기 권한을 설정합니다.
+2. **Release Rust service → Run workflow**로 시험 빌드를 실행합니다. Actions의 `rust-service-release` 아티팩트에서 결과를 확인합니다.
+3. 서비스에 `v1.2.3` 형식의 태그를 푸시하면 서비스 릴리스에 Linux x86-64 실행 파일 압축본과 `openapi.json`이 올라가고, 각 SDK 저장소에 같은 버전이 게시됩니다. 실행 파일을 운영 호스트에 배치하고 서비스의 주소·인증·DB 설정을 적용하세요.
 
-<a id="어떤-함수가-패키지에-들어가나요"></a>
+| 호출 환경 | SDK 설치 방법 |
+| --- | --- |
+| iOS | SwiftPM에서 iOS SDK 저장소 URL과 버전을 지정 |
+| Android | 릴리스의 Kotlin Gradle 프로젝트 압축을 풀고 앱의 Gradle 빌드에 라이브러리로 포함 |
+| Flutter | pubspec의 Git 의존성에 SDK 저장소, `ref: v1.2.3`, `path: flutter` 지정 |
+| 웹 | 릴리스의 `.tgz`를 다운로드해 `npm install ./reports-web-1.2.3.tgz` 실행 |
+
+웹 앱과 서버의 출처가 다르면 Rust 서버에서 웹 앱의 출처, JSON 요청과 Authorization 헤더를 허용하도록 CORS를 설정하세요.
+
+로컬에서도 `install-openapi-generator.sh`로 생성기 JAR를 받고 `OPENAPI_GENERATOR_JAR`에 경로를 설정한 후 `node scripts/sdk/rpc-packages.mjs <생성된 디렉터리> <아티팩트 디렉터리> 1.2.3`으로 선택한 SDK를 패키징할 수 있습니다. Java 17 이상, npm 및 Python 3이 필요합니다.
+
+## 기존 앱 내장 라이브러리
+
+앱에서 Rust 라이브러리를 직접 실행하는 기존 프로젝트는 [네이티브 바인딩 릴리스 워크플로](../.github/workflows/release-sdk.yml) 또는 [iOS 전용 워크플로](../templates/release-ios.yml)를 사용합니다. 이 절의 타입과 플랫폼 선택자는 내장 라이브러리에 적용됩니다.
 
 ### SDK에서 호출할 함수 지정하기
 
@@ -133,135 +124,3 @@ UniFFI로 API를 공개한 경우 아래처럼 해당 crate 경로를 지정하�
 코어에 iOS 워크플로를 복사하고 Rust Inside 커밋을 고정하세요. SDK 저장소에 쓰기 권한을 준 배포 키의 개인 키를 코어의 Actions 시크릿 `RUST_INSIDE_IOS_PUBLISH_KEY`에 넣습니다. 공개 도구는 GitHub 기본 토큰으로 읽습니다. 비공개 도구를 쓰면 체크아웃할 `repository`를 바꾸고 읽기 키를 `RUST_INSIDE_TOOLS_SSH_KEY`에 넣으세요.
 
 코어에 `vX.Y.Z` 태그를 푸시하면 워크플로가 코어 테스트와 Swift 패키지 빌드·링크 검사를 거쳐 SDK에도 같은 태그를 게시합니다. 패키지는 iOS 18 이상 기기와 arm64·x86_64 시뮬레이터를 지원합니다. [iOS 워크플로 템플릿](../templates/release-ios.yml)
-
-## 첫 배포 설정
-
-먼저 각 SDK 저장소의 기본 브랜치에 첫 커밋을 만드세요. 공개 Rust Inside 워크플로는 비공개 코어와 SDK 저장소에도 쓸 수 있습니다. 비공개 SDK를 설치하는 팀은 해당 저장소에 읽기 권한이 필요합니다.
-
-1. 코어의 `.github/workflows/release.yml`에 템플릿을 복사하세요. 설정 파일이 루트에 없으면 `with.manifest`로 경로를 지정합니다. [워크플로 템플릿](../templates/release.yml)
-2. 코어 저장소의 **Settings → Secrets and variables → Actions**에 배포 토큰을 넣으세요. 공개 도구는 GitHub 기본 토큰으로 읽습니다.
-
-| 시크릿 | 접근할 저장소 | 권한 |
-| --- | --- | --- |
-| `RUST_INSIDE_RELEASE_TOKEN` | 배포할 SDK 저장소 | `Contents: Read and write` |
-| `RUST_INSIDE_TOOLS_TOKEN` (비공개 도구에만 필요) | 팀에서 관리하는 비공개 Rust Inside 저장소 | `Contents: Read` |
-
-비공개 Rust Inside를 쓰는 경우 호출 주소를 바꾸고 **Settings → Actions → General → Access**에서 비공개 코어의 접근을 허용하세요. 공개 코어에서 호출할 워크플로는 공개 상태여야 합니다. [GitHub의 워크플로 접근 규칙](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations#access-to-reusable-workflows)
-
-시험 빌드는 읽기 권한만으로 가능합니다. **Actions → Release SDKs → Run workflow**에 버전을 입력하세요. 실제 배포는 코어 태그를 푸시하면 시작합니다.
-
-```sh
-git tag v0.1.0
-git push origin v0.1.0
-```
-
-공개 API가 있는 플랫폼의 빌드가 모두 끝나면 각 SDK 저장소에 같은 버전을 릴리스합니다. 메서드 이름과 인자·반환 타입은 코어 저장소의 Actions 실행 요약에 표시됩니다. [릴리스 워크플로](../.github/workflows/release-sdk.yml)
-
-## 플랫폼별 설치와 사용법
-
-샘플 `v0.2.0`을 설치할 플랫폼을 고르세요.
-
-| 플랫폼 | 앱이나 서버에 추가할 패키지 | 지원 환경 | 설치와 호출 예제 |
-| --- | --- | --- | --- |
-| iOS | SwiftPM의 `SampleRustCoreSDK` | iOS 18 이상, arm64 기기·시뮬레이터, Swift tools 6.0 | [Swift 가이드](https://github.com/Rust-Inside/sample-ios-sdk/blob/main/README.ko.md) |
-| Android | Gradle의 `sample-rust-core-android` AAR | API 23 이상, arm64-v8a·x86_64 | [Android 가이드](https://github.com/Rust-Inside/sample-android-sdk/blob/main/README.ko.md) |
-| Flutter | pub의 `sample_rust_core_flutter` Git 패키지 | iOS·Android, Flutter 3.38 이상, Dart 3.10 이상 4 미만 | [Dart 가이드](https://github.com/Rust-Inside/sample-flutter-sdk/blob/main/README.ko.md) |
-| 웹 | npm의 `sample-rust-core-web` | ES 모듈과 WebAssembly를 지원하는 브라우저 | [웹 가이드](https://github.com/Rust-Inside/sample-web-sdk/blob/main/README.ko.md) |
-| Kotlin/Spring | Gradle의 `sample-rust-core-jvm` JAR | JVM 17 이상, Linux glibc(x86-64·ARM64) 또는 Apple Silicon macOS | [JVM 서버 가이드](https://github.com/Rust-Inside/sample-server-sdk/blob/main/README.ko.md) |
-
-### Swift에서 프로필 조회하기
-
-Xcode에서 **File → Add Package Dependencies**를 열고 `https://github.com/Rust-Inside/sample-ios-sdk.git`를 입력하세요. **Exact Version** `0.2.0`의 `SampleRustCoreSDK`를 앱 타깃에 추가하면 SwiftPM이 빌드된 XCFramework를 받습니다. [iOS v0.2.0 릴리스](https://github.com/Rust-Inside/sample-ios-sdk/releases/tag/v0.2.0)
-
-```swift
-import SampleRustCoreSDK
-
-func displayName(apiOrigin: String, accessToken: String) async throws -> String {
-    let account = AccountClient(baseUrl: apiOrigin, authorization: "Bearer \(accessToken)")
-    let profile = try await account.getMe()
-    return profile.displayName
-}
-```
-
-계정 서버 주소와 사용자 액세스 토큰을 넘기세요. Swift의 `getMe()`는 앱에 포함된 Rust의 `AccountClient::get_me`를 실행합니다. Rust 클라이언트가 인증 헤더와 함께 `GET /v1/me`를 보내면, 서버는 요청을 인증하고 `id`, `handle`, `displayName`이 담긴 JSON을 반환합니다. 클라이언트는 이 JSON을 프로필 객체로 읽습니다. [샘플 코어](https://github.com/Rust-Inside/sample-rust-core/blob/main/README.ko.md) · [v0.2.0 Rust 구현](https://github.com/Rust-Inside/sample-rust-core/blob/v0.2.0/src/api.rs) · [Spring 컨트롤러 예제](https://github.com/Rust-Inside/sample-server-sdk/blob/main/README.ko.md#로그인한-사용자의-프로필-응답)
-
-`sample-rust-core`를 포크해 GitHub Actions를 켜세요. **Actions → Release sample SDKs → Run workflow**에서 `dry_run`을 켜 둡니다. `release_tag`를 비우면 선택한 브랜치를 빌드하고, `v0.2.0`을 입력하면 해당 릴리스를 빌드합니다. [샘플 워크플로](https://github.com/Rust-Inside/sample-rust-core/blob/main/.github/workflows/release.yml)
-
-## Node.js나 Rust 서버에서 쓰려면
-
-공개 샘플의 서버 패키지는 JVM JAR입니다. **Node.js**를 써 보려면 `sample-rust-core` 복사본에서 `backend`를 `node`로 바꾸고, `repositories.backend`에 `your-org/sample-node-sdk`처럼 직접 관리하는 저장소를 지정하세요. 배포 파일은 CommonJS 패키지(`<name>-node-<version>.tgz`)입니다.
-
-릴리스 템플릿으로 `v0.1.1` 같은 새 태그를 배포하세요. 샘플의 수동 워크플로를 쓰면 `release_tag`에 새 태그를 넣고 `RUST_INSIDE_RELEASE_TOKEN`을 등록합니다. 배포 후 서버에 패키지를 설치하세요.
-
-```sh
-gh release download v0.1.1 --repo your-org/sample-node-sdk \
-  --pattern 'sample-rust-core-node-0.1.1.tgz'
-npm install ./sample-rust-core-node-0.1.1.tgz
-```
-
-```js
-const { meResponseJson } = require('sample-rust-core-node');
-const body = meResponseJson('u42', 'martin', 'Martin');
-```
-
-CI는 Node 22로 패키지를 검사합니다. Node·npm 최소 버전은 지정하지 않습니다.
-
-**Rust 서버**는 코어 태그를 Cargo 의존성에 지정합니다. Cargo가 소스를 빌드하므로 컴파일러 버전은 코어와 의존성에 맞추세요.
-
-```toml
-[dependencies]
-sample-rust-core = { git = "https://github.com/Rust-Inside/sample-rust-core.git", tag = "v0.2.0" }
-```
-
-```rust
-use sample_rust_core::api::AccountClient;
-
-async fn display_name(api_origin: String, authorization: String) -> Result<String, String> {
-    let client = AccountClient::new(api_origin, authorization);
-    Ok(client.get_me().await?.display_name)
-}
-```
-
-## Swift에서 Rust 서버 함수 호출하기
-
-Rust 함수에 `#[rust_inside::server]`를 붙이면 RPC 생성기가 Swift 호출 메서드와 Spring 라우트를 만듭니다.
-
-```rust
-#[rust_inside::server]
-pub fn add(a: i32, b: i32) -> i64 {
-    i64::from(a) + i64::from(b)
-}
-```
-
-```swift
-let result = try await RpcClient(baseURL: serverURL).add(2, 3) // 5
-```
-
-### 로그인한 사용자로 신고하기
-
-Rust에 `report`, `ReportReason`, `ReportReceipt`를 정의합니다. 인증 헤더를 설정해 둔 Swift 클라이언트에는 신고 대상과 사유를 넘깁니다. [Rust API](../examples/swift-spring-report/src/api.rs) · [Swift 호출 코드](../examples/swift-spring-report/swift-example/Sources/RpcExample/main.swift)
-
-```swift
-let receipt = try await client.report("post-42", .spam)
-print(receipt.reportId)
-```
-
-1. Swift가 신고 대상과 사유를 담아 `POST /rpc/report`를 보냅니다. Spring Security가 요청을 인증합니다.
-2. 생성된 컨트롤러가 로그인한 사용자와 서버에서 생성한 요청 ID로 `RpcContext`를 만들고 JVM SDK를 통해 Rust를 호출합니다.
-3. Rust가 신고 응답을 만들면 Spring 리스너가 H2에 신고를 저장합니다. 컨트롤러는 저장이 끝난 뒤 Swift에 응답을 반환합니다. [인증과 저장 코드](../examples/swift-spring-report/spring/src/main/kotlin/dev/rustinside/rpc/ReportConfiguration.kt)
-
-신고 예제는 신고 사유와 응답 타입을 `src/common/`에, 구현을 `src/server/`에 두고 공개 API에서 RPC 함수로 연결합니다. [신고 예제 소스](../examples/swift-spring-report/src)
-
-Node.js 22 이상, 안정 버전 Rust, Python 3.11 이상, JDK 17 이상, Gradle 8.11.1, Swift 6 이상, `curl`을 준비한 뒤 Rust Inside 저장소 루트에서 실행하세요. 스크립트는 로컬에서 Spring을 띄우고 테스트 계정 `martin`의 비밀번호를 생성합니다. Swift가 받은 ID가 DB에 저장된 한 건과 일치하는지 확인하고, 비인증 요청의 401과 신고자 ID를 넣은 요청의 400도 확인합니다.
-
-```sh
-bash examples/swift-spring-report/verify.sh /tmp/rust-inside-report-example
-```
-
-빈 출력 디렉터리를 넘기면 생성된 패키지와 `reports.mv.db` 파일을 보관할 수 있습니다. 경로를 생략하면 임시 디렉터리에서 실행합니다.
-
-신고 예제는 `ios`와 `backend` 양쪽에 `report`를 필수로 선언합니다. 생성 단계에서 Swift 메서드와 Spring 라우트를 검사하고, CI의 **Verify report RPC** 작업에서 Swift 코드를 빌드해 실제로 띄운 Spring 서버를 호출합니다. Rust 함수는 설정한 API 모듈을 통해 공개한 위치 어디에 있어도 됩니다. 실행 중인 서버에 라우트가 빠져 있으면 인증된 요청은 HTTP 404를 받습니다. 새 라우트를 서버에 먼저 배포한 뒤 앱을 올리세요. [신고 API 계약](../examples/swift-spring-report/rust-inside.json) · [CI 워크플로](../.github/workflows/check.yml)
-
-## 라이선스
-
-Rust Inside는 [MIT 라이선스](../LICENSE)로 배포합니다.

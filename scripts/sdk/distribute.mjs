@@ -13,6 +13,10 @@ const releaseIdentity = { name: 'Rust Inside', email: 'release@rust-inside.inval
 const packageDocument = /^(readme|licen[cs]e|copying|notice)([.-].*)?$/i;
 const sha256 = value => createHash('sha256').update(value).digest('hex');
 
+export function validateVersion(version) {
+  if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version)) throw new Error('Pass a release version in X.Y.Z form');
+}
+
 export function requireBackend(value) {
   const choices = schema.properties.backend.enum;
   if (!choices.includes(value)) {
@@ -87,7 +91,7 @@ async function swiftPackage(directory, archive, repository, tag) {
 }
 
 export async function planDistribution({ version, source, directory, destinations, backend }) {
-  if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version)) throw new Error('Pass a release version in X.Y.Z form');
+  validateVersion(version);
   if (!/^[a-z0-9][a-z0-9-]*\/[a-z0-9_.-]+@[a-f0-9]{40}$/i.test(source)) throw new Error('Pass the core source as owner/repo@commit-sha');
   requireBackend(backend);
   const tag = `v${version}`;
@@ -95,14 +99,16 @@ export async function planDistribution({ version, source, directory, destination
   for (const platform of platforms) {
     const destination = destinations?.[platform];
     if (destination == null || destination === '') continue;
-    if (platform === 'backend' && backend === 'rust') throw new Error('Direct Rust consumers use the core repository; omit the backend destination');
+    if (platform === 'backend') throw new Error('The Rust server ships with the service; omit the backend destination');
     const repository = repositoryName(destination);
     const key = repository.toLowerCase();
     const plan = plans.get(key) ?? { repository, tag, source, platforms: [], assets: [] };
     const artifact = join(directory, `rust-inside-${platform}`);
     const entries = (await readdir(artifact, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name, 'en'));
+    const rpcPackage = ['ios', 'flutter'].includes(platform) && entries.some(entry => entry.isDirectory() && entry.name === 'rpc-package');
     const assets = [];
     for (const entry of entries) {
+      if (rpcPackage && entry.name === 'rpc-package') continue;
       if (platform === 'ios' && entry.name === 'swift-package' && entry.isDirectory()) continue;
       if (platform === 'flutter' && entry.name === 'flutter-package' && entry.isDirectory()) continue;
       if (!entry.isFile() || !assetName.test(entry.name)) throw new Error(`Invalid release asset ${platform}/${entry.name}`);
@@ -111,18 +117,23 @@ export async function planDistribution({ version, source, directory, destination
       assets.push({ path, name: entry.name, digest: await fileDigest(path) });
     }
     if (!assets.length) throw new Error(`No assets in rust-inside-${platform}`);
-    if (platform === 'backend' && backend === 'jvm') {
-      const jars = assets.filter(asset => asset.name.endsWith(`-jvm-${version}.jar`));
-      if (jars.length !== 1 || !assets.some(asset => asset.name === jars[0].name.replace(/\.jar$/, '.xml'))) {
-        throw new Error('JVM backend requires a versioned JAR and its matching Gradle Ivy descriptor');
-      }
-    }
-    if (platform === 'ios') {
+    if (rpcPackage) {
+      const directory = join(artifact, 'rpc-package');
+      const files = await listFiles(directory);
+      const manifest = platform === 'ios' ? 'Package.swift' : 'pubspec.yaml';
+      if (!files.includes(manifest)) throw new Error(`Missing RPC package manifest: ${manifest}`);
+      if (!assets.some(file => file.name.endsWith(`-${platform}-${version}.tar.gz`))) throw new Error('Missing versioned RPC source archive');
+      const prefix = platform === 'ios' ? '' : 'flutter/';
+      const sources = await Promise.all(files.map(async path => ({
+        path: prefix + path, mode: '100644', type: 'blob', content: await readFile(join(directory, path), 'utf8'),
+      })));
+      plan.sourceFiles = [...(plan.sourceFiles ?? []), ...sources];
+    } else if (platform === 'ios') {
       const archives = assets.filter(asset => asset.name.endsWith('.xcframework.zip'));
       if (archives.length !== 1) throw new Error('iOS artifact must have one *.xcframework.zip');
-      plan.swift = await swiftPackage(join(artifact, 'swift-package'), archives[0], plan.repository, tag);
+      plan.sourceFiles = await swiftPackage(join(artifact, 'swift-package'), archives[0], plan.repository, tag);
     }
-    if (platform === 'flutter') {
+    if (!rpcPackage && platform === 'flutter') {
       const suffix = `-flutter-${version}.tar.gz`;
       const archives = assets.filter(asset => asset.name.endsWith(suffix));
       if (archives.length !== 1) throw new Error('Flutter artifact must have one versioned Flutter package archive');
@@ -137,7 +148,7 @@ export async function planDistribution({ version, source, directory, destination
     const fingerprint = sha256(JSON.stringify({
       source, tag, platforms: plan.platforms,
       assets: plan.assets.map(({ name, digest }) => [name, digest]),
-      swift: plan.swift,
+      swift: plan.sourceFiles,
       flutter: plan.flutter?.map(({ path, mode, digest }) => [path, mode, digest]),
     }));
     plan.marker = `<!-- rust-inside:${fingerprint} -->`;
@@ -211,8 +222,8 @@ async function createDraft(api, plan) {
   const { path, branch, tag, repository, source, marker } = plan;
   const parent = await api('GET', `${path}/commits/${encodeURIComponent(branch)}`);
   let target = parent.sha;
-  if (plan.swift || plan.flutter) {
-    const entries = [...(plan.swift ?? [])];
+  if (plan.sourceFiles || plan.flutter) {
+    const entries = [...(plan.sourceFiles ?? [])];
     // The Pub Git dependency resolves the complete package from the tag. Use Git
     // blobs for native binaries; tree entries with inline content are UTF-8 only.
     for (const file of plan.flutter ?? []) {

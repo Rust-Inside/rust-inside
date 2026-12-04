@@ -6,7 +6,7 @@ import { parseManifest } from './generate.mjs';
 test('the editor offers every release backend, with an explicit selection', () => {
   assert.ok(schema.required.includes('backend'));
   assert.equal(schema.properties.backend.type, 'string');
-  assert.deepEqual(schema.properties.backend.enum, ['node', 'jvm', 'rust']);
+  assert.deepEqual(schema.properties.backend.enum, ['rust']);
 });
 
 test('the editor accepts nullable destinations and limits direct Rust backend repositories to null', () => {
@@ -23,7 +23,7 @@ test('the editor accepts nullable destinations and limits direct Rust backend re
 
 test('explicit exports and Rust source use the same platform selector vocabulary', () => {
   const manifest = {
-    backend: 'jvm', repositories: { flutter: 'team/flutter' },
+    backend: 'rust', repositories: { flutter: 'team/flutter' },
     exports: [{ path: 'value', platforms: ['app', 'ios', 'server'] }],
   };
   const parsed = parseManifest(manifest);

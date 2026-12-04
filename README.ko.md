@@ -2,33 +2,14 @@
 
 [English](README.md)
 
-Rust Inside는 Rust 라이브러리용 멀티플랫폼 SDK 생성·배포 도구입니다.
+비즈니스 로직과 인증·저장을 Rust API 서버 하나에서 처리합니다. Rust Inside는 공개 Rust 함수에서 HTTP 라우트와 클라이언트 SDK를 생성합니다.
 
-1. Rust 프로젝트에서 공개 API와 SDK 저장소를 지정합니다.
-2. 코어에 릴리스 워크플로를 추가하고 버전 태그를 푸시합니다. GitHub Actions가 태그의 커밋에서 바인딩을 생성하고 SDK를 빌드해 배포합니다.
-3. 앱이나 서버에 배포된 SDK를 설치하고 바인딩으로 Rust 코드를 호출합니다.
+```rust
+#[rust_inside::server]
+pub fn report(context: RpcContext, target_id: String, reason: ReportReason)
+    -> Result<ReportReceipt, String>
+```
 
-## 플랫폼별 설치와 사용법
+Swift 앱에서 `try await client.report("post-42", .spam)`을 호출하면 `POST /rpc/report` 요청이 Rust 서버로 전송됩니다. 서버가 로그인한 사용자를 확인하고 신고를 저장한 뒤 접수증을 반환합니다. [실행 가능한 신고 예제](examples/rust-report/README.ko.md) · [샘플 Rust 서버 및 플랫폼 SDK](https://github.com/Rust-Inside/sample-rust-core/blob/main/README.ko.md)
 
-샘플 `v0.2.0`의 `getMe()`를 호출하면 앱의 Rust 클라이언트가 계정 서버에 `GET /v1/me`를 보냅니다.
-
-| 플랫폼 | 샘플 패키지 | 설치와 호출 예제 |
-| --- | --- | --- |
-| iOS | SwiftPM `SampleRustCoreSDK` | [iOS 가이드](https://github.com/Rust-Inside/sample-ios-sdk/blob/main/README.ko.md) |
-| Android | Gradle AAR `sample-rust-core-android` | [Android 가이드](https://github.com/Rust-Inside/sample-android-sdk/blob/main/README.ko.md) |
-| Flutter | pub `sample_rust_core_flutter` | [Flutter 가이드](https://github.com/Rust-Inside/sample-flutter-sdk/blob/main/README.ko.md) |
-| 웹 | npm `sample-rust-core-web` | [웹 가이드](https://github.com/Rust-Inside/sample-web-sdk/blob/main/README.ko.md) |
-| Kotlin/Spring | Gradle JAR `sample-rust-core-jvm` | [JVM 가이드](https://github.com/Rust-Inside/sample-server-sdk/blob/main/README.ko.md) |
-
-샘플 워크플로는 수동으로 실행합니다. 내 프로젝트에서는 배포 템플릿으로 태그 릴리스를 설정할 수 있습니다. [샘플 Rust 프로젝트](https://github.com/Rust-Inside/sample-rust-core/blob/main/README.ko.md) · [릴리스 워크플로 템플릿](templates/release.yml)
-
-<a id="코어-프로젝트-연결"></a>
-<a id="첫-배포-설정"></a>
-
-## 상세 사용법
-
-Swift 호출 예제, 공개 API 설정, 첫 SDK 배포 절차를 확인하세요. [한국어 가이드](docs/usage.ko.md) · [English guide](docs/usage.md)
-
-## 라이선스
-
-[MIT](LICENSE)
+릴리스 워크플로는 버전 태그의 커밋에서 Linux 서버 실행 파일과 OpenAPI 명세를 만들고, 지정한 SDK 저장소에 Swift·Kotlin·Dart·웹 패키지를 게시합니다. 운영 서버에는 서비스 저장소의 Releases에서 받은 실행 파일을 배치합니다. [시작 및 배포 가이드](docs/usage.ko.md) · [서비스 템플릿](templates/core) · [MIT 라이선스](LICENSE)

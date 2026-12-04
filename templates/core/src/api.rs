@@ -1,7 +1,4 @@
+#[rust_inside::server]
 pub fn format_handle(handle: String) -> String {
-    crate::client::format_handle(&handle)
-}
-
-pub fn same_handle(left: String, right: String) -> bool {
-    crate::server::same_handle(&left, &right)
+    format!("@{}", handle.trim().trim_start_matches('@').to_lowercase())
 }

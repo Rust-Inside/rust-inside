@@ -1,6 +1,6 @@
 {
   "api": "src/api.rs",
-  "backend": "jvm",
+  "backend": "rust",
   "requiredApi": {
     "ios": ["report"],
     "backend": ["report"]

@@ -36,7 +36,6 @@ jobs:
       backend: ${{ steps.generate.outputs.backend || steps.plan.outputs.backend }}
       matrix: ${{ steps.generate.outputs.matrix || steps.plan.outputs.matrix }}
       has_packages: ${{ steps.generate.outputs.has_packages || steps.plan.outputs.has_packages }}
-      build_jvm: ${{ steps.generate.outputs.build_jvm || steps.plan.outputs.build_jvm }}
       build_flutter: ${{ steps.generate.outputs.build_flutter || steps.plan.outputs.build_flutter }}
     steps:
       - name: Select the existing core tag for a retry
@@ -176,17 +175,6 @@ jobs:
       - if: matrix.platform == 'ios'
         env: *cargo-auth
         run: bash ../rust-inside/scripts/sdk/build-apple.sh ../generated "$VERSION" "$RUNNER_TEMP/packages/ios"
-      - name: Build the JVM native library for this runner
-        if: matrix.jvm_native
-        env: *cargo-auth
-        run: bash ../rust-inside/scripts/sdk/build-jvm-native.sh ../generated "$RUNNER_TEMP/jvm-natives"
-      - if: matrix.jvm_native
-        uses: actions/upload-artifact@v6
-        with:
-          name: jvm-native-${{ matrix.platform }}
-          path: ${{ runner.temp }}/jvm-natives/
-          if-no-files-found: error
-          overwrite: true
       - if: matrix.platform == 'android' || matrix.platform == 'flutter-android'
         uses: actions/setup-java@v5
         with:
@@ -218,13 +206,6 @@ jobs:
           path: ${{ runner.temp }}/flutter-natives/
           if-no-files-found: error
           overwrite: true
-      - if: matrix.platform == 'js' && needs.generate.outputs.backend == 'node' && fromJSON(needs.generate.outputs.repositories).backend
-        uses: actions/upload-artifact@v6
-        with:
-          name: rust-inside-backend
-          path: ${{ runner.temp }}/packages/backend/
-          if-no-files-found: error
-          overwrite: true
       - if: matrix.platform == 'js' && fromJSON(needs.generate.outputs.repositories).web
         uses: actions/upload-artifact@v6
         with:
@@ -237,59 +218,6 @@ jobs:
         with:
           name: rust-inside-${{ matrix.platform }}
           path: ${{ runner.temp }}/packages/${{ matrix.platform }}/
-          if-no-files-found: error
-          overwrite: true
-
-  jvm:
-    needs: [generate, build]
-    if: needs.generate.outputs.build_jvm == 'true'
-    runs-on: ubuntu-22.04
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: ${{ needs.generate.outputs.source_sha }}
-          path: source
-          submodules: recursive
-          persist-credentials: false
-      - uses: actions/checkout@v6
-        with:
-          repository: ${{ job.workflow_repository }}
-          ref: ${{ job.workflow_sha }}
-          token: *tools-token
-          path: rust-inside
-          persist-credentials: false
-      - uses: actions/download-artifact@v7
-        with:
-          name: generated-bindings
-          path: generated/
-      - uses: actions/download-artifact@v7
-        with:
-          pattern: jvm-native-*
-          merge-multiple: true
-          path: ${{ runner.temp }}/jvm-natives/
-      - uses: actions/setup-node@v6
-        with:
-          node-version: '22'
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@v5
-        with:
-          gradle-version: '8.11.1'
-      - *configure-cargo
-      - name: Assemble the Kotlin/JVM JAR with all native libraries
-        working-directory: source
-        env:
-          VERSION: ${{ needs.generate.outputs.version }}
-          RUST_INSIDE_TOOLS_TOKEN: *tools-token
-        run: |
-          bash ../rust-inside/scripts/sdk/build-jvm.sh ../generated "$VERSION" \
-            "$RUNNER_TEMP/jvm-natives" "$RUNNER_TEMP/backend" linux-x86-64 linux-aarch64 darwin-aarch64
-      - uses: actions/upload-artifact@v6
-        with:
-          name: rust-inside-backend
-          path: ${{ runner.temp }}/backend/
           if-no-files-found: error
           overwrite: true
 
@@ -337,17 +265,15 @@ jobs:
           overwrite: true
 
   publish:
-    needs: [generate, build, jvm, flutter]
+    needs: [generate, build, flutter]
     if: >-
       ${{ !cancelled() && needs.generate.result == 'success' && needs.build.result == 'success' &&
-          (needs.jvm.result == 'success' || (needs.jvm.result == 'skipped' && needs.generate.outputs.build_jvm == 'false')) &&
           (needs.flutter.result == 'success' || (needs.flutter.result == 'skipped' && needs.generate.outputs.build_flutter == 'false')) }}
     uses: ./.github/workflows/distribute.yml
     with:
       version: ${{ needs.generate.outputs.version }}
       source_sha: ${{ needs.generate.outputs.source_sha }}
       backend: ${{ needs.generate.outputs.backend }}
-      backend_repository: ${{ fromJSON(needs.generate.outputs.repositories).backend || '' }}
       ios_repository: ${{ fromJSON(needs.generate.outputs.repositories).ios || '' }}
       android_repository: ${{ fromJSON(needs.generate.outputs.repositories).android || '' }}
       web_repository: ${{ fromJSON(needs.generate.outputs.repositories).web || '' }}

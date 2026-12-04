@@ -19,8 +19,8 @@
     "$schema": { "type": "string", "minLength": 1 },
     "backend": {
       "type": "string",
-      "enum": ["node", "jvm", "rust"],
-      "description": "서버 팀이 사용할 패키지를 선택합니다. node는 Node.js용 npm 패키지, jvm은 Kotlin/JVM용 JAR, rust는 Cargo에서 직접 참조하는 원본 코어입니다."
+      "enum": ["rust"],
+      "description": "API 서버는 Rust에서 실행됩니다."
     },
     "name": {
       "type": "string",
@@ -123,7 +123,7 @@
           "minItems": 1,
           "uniqueItems": true,
           "items": { "enum": ["app", "web", "ios", "android", "flutter", "server"] },
-          "description": "이 함수를 제공할 패키지입니다. app은 iOS·Android·Flutter이며 server는 Node 또는 JVM입니다. 생략하면 모든 패키지에 공개합니다."
+          "description": "이 함수를 제공할 패키지입니다. app은 iOS·Android·Flutter이며 server는 Rust 서버입니다. 생략하면 모든 패키지에 공개합니다."
         },
         "args": {
           "type": "array",

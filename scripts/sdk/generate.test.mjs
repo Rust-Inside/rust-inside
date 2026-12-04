@@ -7,8 +7,8 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { generate, parseManifest } from './generate.mjs';
 
-const repositories = { backend: 'team/backend', ios: 'team/ios', android: 'https://github.com/team/android.git', web: 'team/web' };
-const contract = { backend: 'node', repositories, exports: [{ path: 'domain::freight', name: 'shipping_cost', args: [{ name: 'grams', type: 'u32' }], returns: 'u32' }] };
+const repositories = { ios: 'team/ios', android: 'https://github.com/team/android.git', web: 'team/web' };
+const contract = { backend: 'rust', repositories, exports: [{ path: 'domain::freight', name: 'shipping_cost', args: [{ name: 'grams', type: 'u32' }], returns: 'u32' }] };
 
 test('an existing UniFFI package keeps its own Cargo target and relocates with the source checkout', async t => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'rust-inside-uniffi-')));
@@ -32,13 +32,8 @@ test('an existing UniFFI package keeps its own Cargo target and relocates with t
 test('validates portable export names, signatures and every destination before generation', () => {
   const parsed = parseManifest(contract);
   assert.equal(parsed.crate, 'Cargo.toml');
-  assert.equal(parsed.backend, 'node');
-  assert.equal(parseManifest({ ...contract, $schema: './rust-inside.schema.json' }).backend, 'node');
-  assert.equal(parseManifest({ ...contract, backend: 'jvm' }).backend, 'jvm');
-  const { backend, ...clients } = repositories;
-  const rust = parseManifest({ ...contract, backend: 'rust', repositories: clients });
-  assert.equal(rust.backend, 'rust');
-  assert.equal(Object.hasOwn(rust.repositories, 'backend'), false);
+  assert.equal(parsed.backend, 'rust');
+  assert.equal(parseManifest({ ...contract, $schema: './rust-inside.schema.json' }).backend, 'rust');
   assert.equal(parsed.exports[0].jsName, 'shippingCost');
   assert.equal(parsed.repositories.android, 'team/android');
   const { exports: _, ...fromRust } = contract;
@@ -51,13 +46,15 @@ test('validates portable export names, signatures and every destination before g
     [{ name: 'other_project' }, /SDK name/],
     [{ backend: undefined }, /backend is required/],
     [{ backend: null }, /backend is required/],
+    [{ backend: 'jvm' }, /backend is required/],
+    [{ backend: 'node' }, /backend is required/],
     [{ backend: 'python' }, /backend is required/],
     [{ $schema: '' }, /nonempty reference/],
-    [{ backendType: 'node' }, /Unknown manifest field/],
-    [{ backend: 'rust' }, /Omit repositories.backend/],
+    [{ backendType: 'rust' }, /Unknown manifest field/],
+    [{ repositories: { backend: 'team/server' } }, /Omit repositories.backend/],
     [{ exports: [{ path: 'a', args: { x: 'u32' } }] }, /ordered array/],
     [{ crate: '/Cargo.toml' }, /relative library/],
-    [{ repositories: { ...repositories, backend: 'https:\/\/example.com/vendor' } }, /GitHub repository/],
+    [{ repositories: { ...repositories, web: 'https:\/\/example.com/vendor' } }, /GitHub repository/],
     [{ exports: [{ path: 'run::<T>' }] }, /public Rust path/],
     [{ exports: [{ path: 'a', returns: 'Result<String, E>' }] }, /Unsupported return type/],
     [{ exports: [{ path: 'a', args: [{ name: 'input', type: '&str' }] }] }, /Unsupported type/],
@@ -76,16 +73,10 @@ test('validates portable export names, signatures and every destination before g
 
 test('only configured platforms get a repository', () => {
   const none = { backend: null, ios: null, android: null, web: null };
-  for (const backend of ['node', 'jvm', 'rust']) {
-    const manifest = { backend, api: 'src/api.rs' };
-    assert.deepEqual(parseManifest(manifest).repositories, {});
-    for (const destinations of [null, {}, none]) {
-      assert.deepEqual(parseManifest({ ...manifest, repositories: destinations }).repositories, {});
-    }
-    const onlyWeb = { backend: null, ios: null, web: 'https://github.com/team/web.git' };
-    assert.deepEqual(parseManifest({ ...manifest, repositories: onlyWeb }).repositories, { web: 'team/web' });
+  const manifest = { backend: 'rust', api: 'src/api.rs' };
+  for (const destinations of [null, {}, none]) {
+    assert.deepEqual(parseManifest({ ...manifest, repositories: destinations }).repositories, {});
   }
-  assert.deepEqual(parseManifest({ ...contract, repositories: { backend: 'team/backend' } }).repositories, { backend: 'team/backend' });
   for (const invalid of [false, 42, [], '', { android: '' }, { web: ' ' }, { ios: false }, { be: null }, { '': null }]) {
     assert.throws(() => parseManifest({ ...contract, repositories: invalid }), /repositor/i);
   }
@@ -108,7 +99,7 @@ test('an empty selection skips Cargo, API discovery and output creation', async 
   const checkout = await mkdtemp(join(tmpdir(), 'rust-inside-empty-'));
   t.after(() => rm(checkout, { recursive: true, force: true }));
   const manifest = join(checkout, 'rust-inside.json');
-  await writeFile(manifest, JSON.stringify({ backend: 'jvm', api: 'src/api.rs', repositories: { web: null } }));
+  await writeFile(manifest, JSON.stringify({ backend: 'rust', api: 'src/api.rs', repositories: { web: null } }));
   const output = join(checkout, 'generated');
   assert.equal(await generate(manifest, output), null);
   const cli = fileURLToPath(new URL('./generate.mjs', import.meta.url));
@@ -126,8 +117,8 @@ test('partial releases resolve only their selected adapter workspace members', a
   await writeFile(join(root, 'src/lib.rs'), 'pub fn size() -> u32 { 2 }\n');
   const manifest = join(root, 'rust-inside.json');
   for (const [backend, platform, adapter] of [
-    ['node', 'backend', 'wasm'], ['jvm', 'web', 'wasm'], ['jvm', 'backend', 'mobile'],
-    ['node', 'ios', 'mobile'], ['rust', 'android', 'mobile'],
+    ['rust', 'web', 'wasm'],
+    ['rust', 'ios', 'mobile'], ['rust', 'android', 'mobile'],
   ]) {
     const output = join(checkout, backend + '-' + platform);
     const repositories = { [platform]: 'team/cart' };
@@ -181,7 +172,7 @@ test('generates relocatable wrappers for a workspace member with a custom librar
   const sdk = await generate(join(checkout, 'rust-inside.json'), out);
   assert.equal(sdk.module, 'FreightCoreSDK');
   assert.equal(sdk.corePackage, 'carrier-rates');
-  assert.equal(sdk.backend, 'node');
+  assert.equal(sdk.backend, 'rust');
   assert.equal(sdk.kotlinPackage, 'dev.rustinside.freight_coresdk');
   assert.equal(sdk.library, 'freight_core_sdk');
   assert.equal(sdk.kotlinCoroutinesVersion, undefined);
@@ -229,7 +220,7 @@ impl Inbox {
 pub fn is_online() -> bool { true }
 `);
   const manifest = join(checkout, 'rust-inside.json');
-  await writeFile(manifest, JSON.stringify({ backend: 'jvm', repositories, crate: 'core/Cargo.toml', api: 'src/public.rs' }));
+  await writeFile(manifest, JSON.stringify({ backend: 'rust', repositories, crate: 'core/Cargo.toml', api: 'src/public.rs' }));
   const sdk = await generate(manifest, out);
   assert.equal(sdk.module, 'MailboxSDK');
   assert.equal(sdk.kotlinCoroutinesVersion, '1.7.3');
@@ -277,31 +268,31 @@ impl InboxApi for Inbox {
   const manifest = join(root, 'rust-inside.json');
   const out = join(root, 'generated');
   await writeFile(manifest, JSON.stringify({
-    backend: 'node',
+    backend: 'rust',
     repositories: { ...repositories, flutter: 'team/flutter' },
-    requiredApi: { ios: ['Inbox.preview'], backend: ['Inbox.audit'] },
+    requiredApi: { ios: ['Inbox.preview'] },
     api: 'src/api.rs',
   }));
   const sdk = await generate(manifest, out);
-  assert.deepEqual(Object.keys(sdk.repositories).sort(), ['android','backend','flutter','ios']);
-  assert.deepEqual(sdk.requiredApi, { ios: ['Inbox.preview'], backend: ['Inbox.audit'] });
+  assert.deepEqual(Object.keys(sdk.repositories).sort(), ['android','flutter','ios']);
+  assert.deepEqual(sdk.requiredApi, { ios: ['Inbox.preview'] });
   assert.equal((await readdir(join(out, 'platforms'))).includes('web'), false);
   for (const target of Object.keys(sdk.repositories)) {
     const scoped = JSON.parse(await readFile(join(out, 'platforms', target, 'sdk.json'), 'utf8'));
     assert.deepEqual(scoped.requiredApi, sdk.requiredApi[target] ? { [target]: sdk.requiredApi[target] } : undefined);
-    assert.deepEqual(scoped.clients[0].methods.map(method => method.name), [target === 'backend' ? 'audit' : 'preview']);
-    assert.deepEqual(scoped.records.map(record => record.name).sort(), target === 'backend' ? ['Audit'] : ['Badge', 'Preview']);
-    if (['backend', 'ios', 'flutter'].includes(target)) {
+    assert.deepEqual(scoped.clients[0].methods.map(method => method.name), ['preview']);
+    assert.deepEqual(scoped.records.map(record => record.name).sort(), ['Badge', 'Preview']);
+    if (['ios', 'flutter'].includes(target)) {
       execFileSync('cargo', ['check', '--locked', '--workspace', '--lib'], {
         cwd: join(out, 'platforms', target), stdio: 'inherit',
       });
     }
   }
   await writeFile(manifest, JSON.stringify({
-    backend: 'node', repositories, api: 'src/api.rs', requiredApi: { ios: ['Inbox.audit'] },
+    backend: 'rust', repositories, api: 'src/api.rs', requiredApi: { ios: ['Inbox.audit'] },
   }));
   await assert.rejects(generate(manifest, join(root, 'missing-ios')), /Required API missing from ios SDK: Inbox\.audit/);
-  await writeFile(manifest, JSON.stringify({ backend: 'node', repositories: { web: 'team/web' }, api: 'src/api.rs' }));
+  await writeFile(manifest, JSON.stringify({ backend: 'rust', repositories: { web: 'team/web' }, api: 'src/api.rs' }));
   const empty = join(root, 'empty');
   assert.deepEqual((await generate(manifest, empty)).repositories, {});
   assert.deepEqual(await readdir(empty), ['sdk.json']);
@@ -318,7 +309,7 @@ test('warns for each configured SDK with an empty public API', async t => {
   const out = join(root, 'generated');
   const cli = fileURLToPath(new URL('./generate.mjs', import.meta.url));
   await writeFile(manifest, JSON.stringify({
-    backend: 'jvm', api: 'src/api.rs', repositories: { ios: 'team/ios', web: 'team/web', flutter: null },
+    backend: 'rust', api: 'src/api.rs', repositories: { ios: 'team/ios', web: 'team/web', flutter: null },
   }));
   const run = spawnSync(process.execPath, [cli, manifest, out], {
     encoding: 'utf8', env: { ...process.env, GITHUB_ACTIONS: 'true' },
@@ -332,7 +323,7 @@ test('warns for each configured SDK with an empty public API', async t => {
   assert.deepEqual(await readdir(out), ['sdk.json']);
 });
 
-test('requires named operations on the implicit Swift and JVM RPC destinations', async t => {
+test('requires named operations on the Rust server and RPC clients', async t => {
   const root = await mkdtemp(join(tmpdir(), 'rust-inside-required-rpc-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, 'src'));
@@ -341,7 +332,7 @@ test('requires named operations on the implicit Swift and JVM RPC destinations',
   const api = join(root, 'src/api.rs');
   const manifest = join(root, 'rust-inside.json');
   const requiredApi = { ios: ['report'], backend: ['report'] };
-  await writeFile(manifest, JSON.stringify({ backend: 'jvm', api: 'src/api.rs', requiredApi }));
+  await writeFile(manifest, JSON.stringify({ backend: 'rust', api: 'src/api.rs', requiredApi }));
   await writeFile(api, '#[rust_inside::server] pub fn report(value: i64) -> i64 { value }\n');
   const sdk = await generate(manifest, join(root, 'generated'), { rpc: true });
   assert.deepEqual(sdk.requiredApi, requiredApi);
@@ -350,6 +341,6 @@ test('requires named operations on the implicit Swift and JVM RPC destinations',
   await writeFile(api, 'fn report(value: i64) -> i64 { value }\n');
   await assert.rejects(generate(manifest, join(root, 'private'), { rpc: true }), /Required API missing from ios SDK: report/);
   assert.throws(() => parseManifest({
-    backend: 'jvm', api: 'src/api.rs', requiredApi: { web: ['report'] },
+    backend: 'rust', api: 'src/api.rs', requiredApi: { web: ['report'] },
   }, { rpc: true }), /web.*report.*not a generation target/);
 });

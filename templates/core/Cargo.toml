@@ -2,3 +2,10 @@
 name = "example-core"
 version = "0.1.0"
 edition = "2021"
+
+[dependencies]
+rust_inside = { package = "rust-inside-annotations", git = "https://github.com/Rust-Inside/rust-inside" }
+axum = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net"] }

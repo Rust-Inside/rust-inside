@@ -560,7 +560,16 @@ fn discover_items(
             Item::Fn(f) if public(&f.vis) => {
                 let name = f.sig.ident.to_string();
                 let (args, returns) = signature(&f.sig, false, false)?;
-                surface.exports.push(selected(&f.attrs, &name, scope, json!({"name":name, "path":format!("{module}::{name}"), "args":args, "returns":returns}))?);
+                let mut function = json!({"name":name, "path":format!("{module}::{name}"), "args":args, "returns":returns});
+                if surface.rpc {
+                    if let Some(value) = record_result(&f.sig) {
+                        function["returns"] = json!(value);
+                        function["fallible"] = json!(true);
+                    }
+                }
+                surface
+                    .exports
+                    .push(selected(&f.attrs, &name, scope, function)?);
             }
             Item::Enum(s) if public(&s.vis) => {
                 if !surface.rpc {

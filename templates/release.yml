@@ -1,4 +1,4 @@
-name: Release SDKs
+name: Release Rust service
 
 on:
   push:
@@ -12,11 +12,11 @@ on:
         default: '0.0.0'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   release:
-    uses: Rust-Inside/rust-inside/.github/workflows/release-sdk.yml@main
+    uses: Rust-Inside/rust-inside/.github/workflows/release-rpc.yml@main
     with:
       version: ${{ inputs.version || '' }}
       dry_run: ${{ github.event_name == 'workflow_dispatch' }}
