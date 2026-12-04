@@ -1,4 +1,5 @@
 pub mod config;
+pub mod media;
 
 use axum::{http::StatusCode, Json};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
@@ -21,6 +22,10 @@ pub fn initialize() -> Result<(), Box<dyn std::error::Error>> {
          CREATE TABLE IF NOT EXISTS reports (
              report_id TEXT PRIMARY KEY NOT NULL, reporter_id TEXT NOT NULL,
              target_id TEXT NOT NULL, reason TEXT NOT NULL
+         );
+         CREATE TABLE IF NOT EXISTS report_attachments (
+             id TEXT PRIMARY KEY NOT NULL, report_id TEXT NOT NULL REFERENCES reports(report_id),
+             filename TEXT NOT NULL, media_type TEXT NOT NULL, content BLOB NOT NULL
          );
          INSERT OR IGNORE INTO accounts VALUES (42, 'martin'), (7, 'sam');
          INSERT OR IGNORE INTO posts VALUES ('post-own', 42), ('post-42', 7);

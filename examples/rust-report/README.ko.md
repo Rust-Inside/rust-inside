@@ -21,6 +21,24 @@ cargo run --locked
 
 첫 실행이 DB 파일, 테이블, 예제 게시물을 만들고 `http://127.0.0.1:8080`에서 요청을 받습니다. 다시 실행해도 저장된 신고는 유지됩니다. 샘플 토큰 한 개는 사용자 `martin`과 연결됩니다.
 
+## 신고에 사진·동영상 첨부
+
+서버의 `.env`에서 허용할 확장자를 지정하고 서버를 재시작하세요. 연결된 앱은 다음 첨부 시 서버 설정을 다시 조회합니다.
+
+```dotenv
+REPORT_IMAGE_EXTENSIONS=jpg,jpeg,png
+REPORT_VIDEO_EXTENSIONS=mp4
+```
+
+사진은 `jpg`, `jpeg`, `png`, `webp`, 동영상은 `mp4`, `mov` 중에서 선택합니다. 값을 비우면 해당 종류의 첨부가 꺼집니다. 파일 한도는 16 MiB입니다. 서버는 사진을 디코딩하고 동영상의 컨테이너와 영상 트랙을 검사한 뒤, 본인의 신고 접수번호에 원본을 저장합니다.
+
+인증된 `GET /v1/upload-policy`가 두 목록과 `max_bytes`를 반환합니다. 신고 접수 후 아래처럼 파일을 보낼 수 있습니다. 성공하면 HTTP 201과 `attachment_id`를 받습니다.
+
+```sh
+curl -fsS -H "Authorization: Bearer $SAMPLE_API_TOKEN" -H 'Content-Type: application/octet-stream' \
+  --data-binary @photo.jpg "http://127.0.0.1:8080/v1/reports/$REPORT_ID/attachments?filename=photo.jpg"
+```
+
 ## Swift SDK까지 검증
 
 macOS에서 Xcode, rustup, Node.js 22 이상, Python 3, Swift 6 이상, curl을 준비하고 저장소 루트에서 실행하세요.

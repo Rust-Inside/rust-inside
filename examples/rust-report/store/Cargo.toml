@@ -7,7 +7,11 @@ publish = false
 [dependencies]
 dotenvy = "0.15"
 axum = "0.8"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+mp4parse = "0.17"
+uuid = { version = "1", features = ["v4"] }
 report-policy = { path = "../policy" }
 rusqlite = { version = "0.32", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
+tower = { version = "0.5", features = ["limit"] }
 tokio = { version = "1", features = ["rt"] }

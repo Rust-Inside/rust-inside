@@ -42,7 +42,7 @@ status() { curl -sS --max-time 5 -o /dev/null -w '%{http_code}' -H 'Content-Type
 [[ "$(status -H "Authorization: Bearer $SAMPLE_API_TOKEN" -d '{"target_id":"post-own","reason":"SPAM"}')" == 403 ]]
 [[ "$(status -H "Authorization: Bearer $SAMPLE_API_TOKEN" -d '{"target_id":"missing","reason":"SPAM"}')" == 404 ]]
 cp -R "$example/swift-example" "$output/swift-example"
-result="$(swift run --package-path "$output/swift-example" RpcExample "$origin")"
+result="$(SAMPLE_ATTACHMENT="$example/fixtures/frame.png" swift run --package-path "$output/swift-example" RpcExample "$origin")"
 echo "$result"
 grep -qx 'Skipped post-own' <<< "$result"
 receipt="$(awk '$1 == "Reported" && $2 == "post-42" {print $3}' <<< "$result")"
@@ -52,5 +52,6 @@ import sqlite3, sys
 with sqlite3.connect(sys.argv[1]) as db:
     rows = db.execute("SELECT report_id, reporter_id, target_id, reason FROM reports").fetchall()
     assert rows == [(sys.argv[2], "martin", "post-42", "SPAM")], rows
+    assert db.execute("SELECT report_id, filename, media_type FROM report_attachments").fetchall() == [(sys.argv[2], "frame.png", "image/png")]
 PY
 echo "Verified Rust HTTP server, Swift SDK and persisted report $receipt"
