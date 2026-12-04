@@ -32,7 +32,10 @@ export function rpcDocument(sdk, version = sdk.version) {
       operationId: op.jsName,
       ...(args.length !== body.length ? { security: [{ authorization: [] }] } : {}),
       ...(body.length ? { requestBody: { required: true, content: { 'application/json': { schema: objectSchema(body) } } } } : {}),
-      responses: { '200': { description: 'Success', content: { 'application/json': { schema: schema(op.returns) } } } },
+      responses: {
+        '200': { description: 'Success', content: { 'application/json': { schema: schema(op.returns) } } },
+        ...(op.httpError ? { default: { description: 'HTTP error returned by the service' } } : {}),
+      },
     } };
   }
   return {

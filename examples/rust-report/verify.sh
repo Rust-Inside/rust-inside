@@ -35,8 +35,15 @@ done
 status() { curl -sS --max-time 5 -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' "$@" "$origin/rpc/report"; }
 [[ "$(status -d '{"target_id":"post-42","reason":"SPAM"}')" == 401 ]]
 [[ "$(status -u "martin:$REPORT_DEMO_PASSWORD" -d '{"target_id":"post-42","reason":"SPAM","reporter_id":"other"}')" == 400 ]]
+[[ "$(status -u "martin:$REPORT_DEMO_PASSWORD" -d '{"target_id":"post-own","reason":"SPAM"}')" == 403 ]]
+[[ "$(status -u "martin:$REPORT_DEMO_PASSWORD" -d '{"target_id":"missing","reason":"SPAM"}')" == 404 ]]
 cp -R "$example/swift-example" "$output/swift-example"
-receipt="$(swift run --package-path "$output/swift-example" RpcExample "$origin")"
+bash "$example/policy/build.sh" apple "$output/swift-example/vendor"
+result="$(swift run --package-path "$output/swift-example" RpcExample "$origin")"
+echo "$result"
+grep -qx 'Skipped post-own' <<< "$result"
+receipt="$(awk '$1 == "Reported" && $2 == "post-42" {print $3}' <<< "$result")"
+test -n "$receipt"
 python3 - "$REPORT_DATABASE" "$receipt" <<'PY'
 import sqlite3, sys
 with sqlite3.connect(sys.argv[1]) as db:

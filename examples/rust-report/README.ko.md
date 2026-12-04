@@ -1,13 +1,15 @@
-# Rust 신고 서버와 Swift 호출 예제
+# Rust 서버와 Swift 앱의 신고 규칙
 
 [English](README.md)
 
-Swift에서 `client.report("post-42", .spam)`을 호출합니다. Rust 서버는 사용자를 인증하고 신고를 SQLite에 저장한 뒤 접수증을 돌려줍니다.
+내 글은 신고할 수 없습니다. Swift 앱과 Rust 서버는 같은 [`can_report` 함수](policy/src/lib.rs)를 실행합니다. 앱은 피드에서 받은 사용자·작성자 ID로 신고 가능 여부를 판단하고, 서버는 인증된 사용자와 DB의 현재 작성자로 다시 검사한 뒤 신고를 저장합니다.
 
-저장소 루트에서 실행하세요. Rust 안정 버전, Node.js 22 이상, Python 3, Swift 6 이상, curl이 필요합니다.
+macOS에서 Xcode, rustup, Node.js 22 이상, Python 3, Swift 6 이상, curl을 준비하고 저장소 루트에서 실행하세요.
 
 ```sh
 bash examples/rust-report/verify.sh
 ```
 
-생성된 라우트, Swift SDK, OpenAPI 명세와 DB를 보관하려면 스크립트에 빈 디렉터리를 인자로 넘기세요. [API](src/api.rs) · [서버](src/main.rs) · [저장](src/server/mod.rs)
+스크립트는 Rust 규칙을 Apple XCFramework로 빌드해 Swift 예제에 연결합니다. 예제는 본인 글 `post-own`을 건너뛰고 다른 사람의 `post-42`만 신고합니다. 검증은 앱을 건너뛰고 보낸 본인 글 신고가 HTTP 403인지, SQLite에 접수증 한 건만 남았는지도 확인합니다.
+
+빈 디렉터리를 인자로 넘기면 생성한 SDK와 DB를 보관합니다. [Swift 호출부](swift-example/Sources/RpcExample/main.swift) · [서버 검사와 저장](store/src/lib.rs)

@@ -1,0 +1,12 @@
+[package]
+name = "report-sample-store"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+axum = "0.8"
+report-policy = { path = "../policy" }
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["rt"] }

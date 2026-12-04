@@ -28,7 +28,7 @@ curl http://127.0.0.1:8080/rpc/formatHandle \
   -H 'Content-Type: application/json' -d '{"handle":" Martin "}'
 ```
 
-생성기는 빈 출력 디렉터리를 사용합니다. 각 실행은 Rust 서버 라우트, `swift/`의 SwiftPM 소스 패키지, `openapi.json`을 생성합니다. RPC 입력과 반환값에는 `String`, `i32`, `i64`, 필드 없는 enum 및 이 타입들로 구성된 공개 구조체를 쓸 수 있습니다. `Result<T, String>`은 성공 시 T를 반환하고 실패 시 HTTP 500을 반환합니다. JSON 키는 Rust 필드명, enum 값은 `SCREAMING_SNAKE_CASE`입니다.
+생성기는 빈 출력 디렉터리를 사용합니다. 각 실행은 Rust 서버 라우트, `swift/`의 SwiftPM 소스 패키지, `openapi.json`을 생성합니다. RPC 입력과 반환값에는 `String`, `i32`, `i64`, 필드 없는 enum 및 이 타입들로 구성된 공개 구조체를 쓸 수 있습니다. `Result<T, String>`은 성공 시 T를 반환하고 실패 시 HTTP 500을 반환합니다. HTTP 오류를 직접 지정하려면 `axum::http::StatusCode`를 가져와 `Result<T, StatusCode>`를 반환하세요. JSON 키는 Rust 필드명, enum 값은 `SCREAMING_SNAKE_CASE`입니다.
 
 ## 인증과 저장
 

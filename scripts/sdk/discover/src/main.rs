@@ -315,7 +315,7 @@ fn signature(
     Ok((Value::Object(args), output))
 }
 
-fn record_result(sig: &Signature) -> Option<String> {
+fn record_result(sig: &Signature) -> Option<(String, String)> {
     let ReturnType::Type(_, ty) = &sig.output else {
         return None;
     };
@@ -333,11 +333,7 @@ fn record_result(sig: &Signature) -> Option<String> {
     else {
         return None;
     };
-    if plain_type(error).as_deref() == Some("String") {
-        plain_type(result)
-    } else {
-        None
-    }
+    Some((plain_type(result)?, plain_type(error)?))
 }
 
 fn client_methods(
@@ -399,9 +395,12 @@ fn client_methods(
 fn client_method(owner: &str, sig: &Signature, platforms: &[String]) -> Result<Value, String> {
     let name = sig.ident.to_string();
     let (args, _) = signature(sig, true, true)?;
-    let returns = record_result(sig).ok_or_else(|| {
-        format!("{owner}::{name}: expected async fn with return type Result<Record, String>")
-    })?;
+    let returns = record_result(sig)
+        .filter(|(_, error)| error == "String")
+        .map(|(value, _)| value)
+        .ok_or_else(|| {
+            format!("{owner}::{name}: expected async fn with return type Result<Record, String>")
+        })?;
     Ok(with_platforms(
         json!({"name": name, "args": args, "returns": returns, "async": true, "fallible": true}),
         platforms,
@@ -562,7 +561,12 @@ fn discover_items(
                 let (args, returns) = signature(&f.sig, false, false)?;
                 let mut function = json!({"name":name, "path":format!("{module}::{name}"), "args":args, "returns":returns});
                 if surface.rpc {
-                    if let Some(value) = record_result(&f.sig) {
+                    if let Some((value, error)) = record_result(&f.sig)
+                        .filter(|(_, error)| error == "String" || error == "StatusCode")
+                    {
+                        if error == "StatusCode" {
+                            function["httpError"] = json!(true);
+                        }
                         function["returns"] = json!(value);
                         function["fallible"] = json!(true);
                     }

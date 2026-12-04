@@ -7,9 +7,9 @@
 ```rust
 #[rust_inside::server]
 pub fn report(context: RpcContext, target_id: String, reason: ReportReason)
-    -> Result<ReportReceipt, String>
+    -> Result<ReportReceipt, StatusCode>
 ```
 
-Swift에서 `try await client.report("post-42", .spam)`을 호출하면 서버가 `POST /rpc/report`를 받습니다. 서버는 사용자를 인증하고 신고를 저장한 뒤 접수증을 돌려줍니다. [실행 가능한 신고 예제](examples/rust-report/README.ko.md) · [샘플 Rust 서버 및 플랫폼 SDK](https://github.com/Rust-Inside/sample-rust-core/blob/main/README.ko.md)
+신고 예제에서 앱과 서버는 같은 Rust 함수로 본인 글인지 확인합니다. 앱은 본인 글을 건너뛰고, 서버는 `POST /rpc/report`를 받으면 현재 작성자를 다시 확인한 뒤 저장합니다. [실행 가능한 신고 예제](examples/rust-report/README.ko.md) · [샘플 Rust 서버 및 플랫폼 SDK](https://github.com/Rust-Inside/sample-rust-core/blob/main/README.ko.md)
 
 릴리스 워크플로는 버전 태그로 Linux 실행 파일과 OpenAPI 명세를 만들고 Swift·Kotlin·Dart·웹 SDK를 각 저장소에 게시합니다. 서버에는 서비스 릴리스의 실행 파일을 배포하세요. [시작 및 배포 가이드](docs/usage.ko.md) · [서비스 템플릿](templates/core) · [MIT 라이선스](LICENSE)

@@ -392,12 +392,27 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
 
 [[package]]
+name = "report-policy"
+version = "0.1.0"
+
+[[package]]
+name = "report-sample-store"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "report-policy",
+ "rusqlite",
+ "serde",
+ "tokio",
+]
+
+[[package]]
 name = "reports"
 version = "0.1.0"
 dependencies = [
  "axum",
  "base64",
- "rusqlite",
+ "report-sample-store",
  "rust-inside-annotations",
  "serde",
  "serde_json",

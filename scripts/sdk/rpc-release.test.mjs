@@ -18,6 +18,7 @@ test('the Rust service and HTTP clients share the authenticated report contract'
   assert.deepEqual(op.requestBody.content['application/json'].schema.required, ['target_id', 'reason']);
   assert.equal(op.responses['200'].content['application/json'].schema.$ref, '#/components/schemas/ReportReceipt');
   assert.deepEqual(doc.components.schemas.ReportReason.enum, ['SPAM', 'HARASSMENT', 'OTHER']);
+  assert.ok(op.responses.default);
   assert.equal(doc.components.schemas.RpcContext, undefined);
   assert.deepEqual(op.security, [{ authorization: [] }]);
   assert.match(await readFile(join(output, 'routes.rs'), 'utf8'), /\.route\("\/rpc\/report", post\(/);

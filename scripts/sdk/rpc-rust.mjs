@@ -100,13 +100,17 @@ function handler(operation, index, records, context) {
         principal: principal.0,
         request_id: uuid::Uuid::new_v4().to_string(),
     };` : '';
+  let unwrap = '';
+  if (operation.fallible) {
+    unwrap = operation.httpError ? '?' : '\n        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?';
+  }
   const { argumentsType, bodyType, decode } = requestBody(inputs, index, records);
   return `${argumentsType}async fn call_${index}(
     ${authenticated ? 'principal: Option<axum::Extension<Principal>>,\n    ' : ''}body: ${bodyType},
 ) -> Result<Json<${wireType(operation.returns)}>, StatusCode> {${prepareContext}
 ${decode}
     let result = tokio::task::spawn_blocking(move || sdk_core::${operation.path}(${args.join(', ')}))
-        .await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?${operation.fallible ? '\n        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?' : ''};
+        .await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?${unwrap};
     Ok(Json(${converted('result', operation.returns)}))
 }`;
 }

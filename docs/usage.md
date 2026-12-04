@@ -28,7 +28,7 @@ curl http://127.0.0.1:8080/rpc/formatHandle \
   -H 'Content-Type: application/json' -d '{"handle":" Martin "}'
 ```
 
-Generate into an empty directory. Each run writes the Rust routes, a SwiftPM source package in `swift/` and an OpenAPI document. RPC supports `String`, `i32`, `i64`, fieldless enums and public records with fields of those types. Functions returning `Result<T, String>` return T on success and HTTP 500 on failure. JSON keys use Rust field names. Enum values use `SCREAMING_SNAKE_CASE`.
+Generate into an empty directory. Each run writes the Rust routes, a SwiftPM source package in `swift/` and an OpenAPI document. RPC supports `String`, `i32`, `i64`, fieldless enums and public records with fields of those types. Functions returning `Result<T, String>` return T on success and HTTP 500 on failure. To return a specific HTTP error, import `axum::http::StatusCode` and return `Result<T, StatusCode>`. JSON keys use Rust field names. Enum values use `SCREAMING_SNAKE_CASE`.
 
 ## Authentication and persistence
 
