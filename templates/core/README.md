@@ -1,8 +1,8 @@
 # Rust service template
 
-Copy this directory to a service repository. The Rust function in `src/api.rs` handles `POST /rpc/formatHandle`; `src/main.rs` runs the generated Axum router. Set your SDK repositories in `rust-inside.json` to publish HTTP clients.
+Copy this directory into your service repository. `src/api.rs` defines `POST /rpc/formatHandle`. `src/main.rs` starts the generated Axum router.
 
-With Rust Inside checked out beside your service, run from the service directory:
+Clone Rust Inside beside your service, then run these commands from the service directory.
 
 ```sh
 cargo generate-lockfile
@@ -10,4 +10,4 @@ node ../rust-inside/scripts/sdk/generate-rpc.mjs rust-inside.json generated
 RUST_INSIDE_ROUTES="$PWD/generated/routes.rs" cargo run --locked
 ```
 
-Commit Cargo.lock and install the release workflow from the Rust Inside repository's `templates/release.yml`.
+Commit Cargo.lock. To publish HTTP clients, set the SDK repositories in `rust-inside.json` and copy `templates/release.yml` from Rust Inside into your service's GitHub workflows.
