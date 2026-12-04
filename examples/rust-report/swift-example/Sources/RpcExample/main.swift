@@ -12,12 +12,11 @@ struct Feed: Decodable {
 
 guard CommandLine.arguments.count == 2,
       let baseURL = URL(string: CommandLine.arguments[1]),
-      let password = ProcessInfo.processInfo.environment["REPORT_DEMO_PASSWORD"] else {
-    fatalError("Pass the local Rust server URL and set REPORT_DEMO_PASSWORD")
+      let token = ProcessInfo.processInfo.environment["SAMPLE_API_TOKEN"] else {
+    fatalError("Pass the local Rust server URL and set SAMPLE_API_TOKEN")
 }
 
-let credential = Data("martin:\(password)".utf8).base64EncodedString()
-let auth = "Basic \(credential)"
+let auth = "Bearer \(token)"
 var request = URLRequest(url: baseURL.appending(path: "v1/report-feed"))
 request.setValue(auth, forHTTPHeaderField: "Authorization")
 let (bytes, response) = try await URLSession.shared.data(for: request)

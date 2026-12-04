@@ -1,2 +1,4 @@
+extern crate self as reports;
+
 pub mod api;
-mod server;
+pub mod server;

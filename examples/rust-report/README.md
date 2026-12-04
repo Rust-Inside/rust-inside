@@ -4,6 +4,25 @@
 
 Users can report someone else's post. The Swift app and Rust server both run [`can_report`](policy/src/lib.rs). The app checks IDs from the feed. The server looks up the authenticated account and the current post author in SQLite before saving a report.
 
+## Run the server
+
+From the repository root with stable Rust installed, run:
+
+```sh
+cd examples/rust-report
+cp .env.example .env
+```
+
+Set the SQLite file URL and `SAMPLE_API_TOKEN` in `.env`. The example uses `sqlite://./reports.sqlite`. Generate a token with `openssl rand -hex 32`, save it in the file and start the server.
+
+```sh
+cargo run --locked
+```
+
+The first run creates the SQLite file, tables and sample posts, then listens on `http://127.0.0.1:8080`. Restarting with the same database keeps existing reports. The sample token identifies the demo user `martin`.
+
+## Verify with the Swift SDK
+
 On macOS, install Xcode, rustup, Node.js 22+, Python 3, Swift 6+ and curl. From the repository root run:
 
 ```sh

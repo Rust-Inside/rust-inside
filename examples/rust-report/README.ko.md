@@ -4,6 +4,25 @@
 
 내 글은 신고할 수 없습니다. Swift 앱과 Rust 서버는 같은 [`can_report` 함수](policy/src/lib.rs)를 실행합니다. 앱은 피드에서 받은 사용자·작성자 ID로 신고 가능 여부를 판단하고, 서버는 인증된 사용자와 DB의 현재 작성자로 다시 검사한 뒤 신고를 저장합니다.
 
+## 서버 실행
+
+Rust 안정 버전을 설치한 뒤 저장소 루트에서 실행하세요.
+
+```sh
+cd examples/rust-report
+cp .env.example .env
+```
+
+`.env`에 SQLite 파일 주소와 `SAMPLE_API_TOKEN`을 입력하세요. 기본 주소는 `sqlite://./reports.sqlite`입니다. 토큰은 `openssl rand -hex 32`로 만들 수 있습니다. 값을 저장한 뒤 서버를 실행하세요.
+
+```sh
+cargo run --locked
+```
+
+첫 실행이 DB 파일, 테이블, 예제 게시물을 만들고 `http://127.0.0.1:8080`에서 요청을 받습니다. 다시 실행해도 저장된 신고는 유지됩니다. 샘플 토큰 한 개는 사용자 `martin`과 연결됩니다.
+
+## Swift SDK까지 검증
+
 macOS에서 Xcode, rustup, Node.js 22 이상, Python 3, Swift 6 이상, curl을 준비하고 저장소 루트에서 실행하세요.
 
 ```sh

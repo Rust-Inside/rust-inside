@@ -1,3 +1,6 @@
+mod runtime;
+pub use runtime::run;
+
 use crate::api::common::{ReportReason, ReportReceipt, RpcContext};
 use axum::http::StatusCode;
 

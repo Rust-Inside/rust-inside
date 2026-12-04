@@ -1,17 +1,19 @@
+pub mod config;
+
 use axum::{http::StatusCode, Json};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::Serialize;
 
-fn database() -> rusqlite::Result<Connection> {
-    Connection::open(std::env::var_os("REPORT_DATABASE").unwrap_or_else(|| "reports.sqlite".into()))
+fn database() -> Result<Connection, Box<dyn std::error::Error>> {
+    Ok(Connection::open(config::database_path()?)?)
 }
 
-fn db_error(error: rusqlite::Error) -> StatusCode {
+fn db_error(error: impl std::fmt::Display) -> StatusCode {
     eprintln!("Report database error: {error}");
     StatusCode::INTERNAL_SERVER_ERROR
 }
 
-pub fn initialize() -> rusqlite::Result<()> {
+pub fn initialize() -> Result<(), Box<dyn std::error::Error>> {
     database()?.execute_batch(
         "BEGIN;
          CREATE TABLE IF NOT EXISTS accounts (id INTEGER PRIMARY KEY, handle TEXT UNIQUE NOT NULL);
@@ -23,7 +25,8 @@ pub fn initialize() -> rusqlite::Result<()> {
          INSERT OR IGNORE INTO accounts VALUES (42, 'martin'), (7, 'sam');
          INSERT OR IGNORE INTO posts VALUES ('post-own', 42), ('post-42', 7);
          COMMIT;",
-    )
+    )?;
+    Ok(())
 }
 
 fn viewer_id(db: &Connection, handle: &str) -> Result<i32, StatusCode> {

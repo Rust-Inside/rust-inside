@@ -19,11 +19,14 @@ cleanup() {
 trap cleanup EXIT
 rustup target add wasm32-unknown-unknown
 node "$root/scripts/sdk/generate-rpc.mjs" "$example/rust-inside.json" "$output"
+diff -u "$example/src/generated/routes.rs" "$output/routes.rs"
 export RUST_INSIDE_ROUTES="$output/routes.rs" REPORT_DATABASE="$output/reports.db"
-REPORT_DEMO_PASSWORD="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
-export REPORT_DEMO_PASSWORD
+export DATABASE_URL="sqlite://$REPORT_DATABASE"
+SAMPLE_API_TOKEN="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
+export SAMPLE_API_TOKEN
 server="$(cargo build --manifest-path "$example/Cargo.toml" --locked --bin reports --message-format=json |
   python3 -c 'import json,sys; print(next(m["executable"] for m in list(map(json.loads, sys.stdin)) if m.get("executable")))')"
+python3 "$example/check-startup.py" "$server"
 RUST_INSIDE_BIND=127.0.0.1:0 "$server" >"$output/server.log" 2>&1 &
 pid=$!
 for ((i=0; i<100; i++)); do
@@ -35,9 +38,9 @@ done
 : "${origin:?Rust server startup timed out}"
 status() { curl -sS --max-time 5 -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' "$@" "$origin/rpc/report"; }
 [[ "$(status -d '{"target_id":"post-42","reason":"SPAM"}')" == 401 ]]
-[[ "$(status -u "martin:$REPORT_DEMO_PASSWORD" -d '{"target_id":"post-42","reason":"SPAM","reporter_id":"other"}')" == 400 ]]
-[[ "$(status -u "martin:$REPORT_DEMO_PASSWORD" -d '{"target_id":"post-own","reason":"SPAM"}')" == 403 ]]
-[[ "$(status -u "martin:$REPORT_DEMO_PASSWORD" -d '{"target_id":"missing","reason":"SPAM"}')" == 404 ]]
+[[ "$(status -H "Authorization: Bearer $SAMPLE_API_TOKEN" -d '{"target_id":"post-42","reason":"SPAM","reporter_id":"other"}')" == 400 ]]
+[[ "$(status -H "Authorization: Bearer $SAMPLE_API_TOKEN" -d '{"target_id":"post-own","reason":"SPAM"}')" == 403 ]]
+[[ "$(status -H "Authorization: Bearer $SAMPLE_API_TOKEN" -d '{"target_id":"missing","reason":"SPAM"}')" == 404 ]]
 cp -R "$example/swift-example" "$output/swift-example"
 result="$(swift run --package-path "$output/swift-example" RpcExample "$origin")"
 echo "$result"
