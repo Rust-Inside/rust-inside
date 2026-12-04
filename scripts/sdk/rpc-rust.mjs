@@ -59,10 +59,39 @@ function wireType(type) {
   return scalars.has(type) ? type : 'wire::' + type;
 }
 
-function handler(operation, index, sdk) {
+function requestBody(inputs, index, records) {
+  if (!inputs.length) {
+    return {
+      argumentsType: '',
+      bodyType: 'axum::body::Bytes',
+      decode: `    if !body.is_empty() {
+        let fields: serde_json::Map<String, Value> = serde_json::from_slice(&body).map_err(|_| StatusCode::BAD_REQUEST)?;
+        if !fields.is_empty() { return Err(StatusCode::BAD_REQUEST); }
+    }`,
+    };
+  }
+  const recordFields = inputs.filter(([, type]) => records.some(record => record.name === type));
+  const checks = recordFields.map(([name]) => `    if !body.get("${name}").is_some_and(Value::is_object) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+`).join('');
+  return {
+    argumentsType: `#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Args${index} {
+${inputs.map(([name, type]) => `    ${name}: ${wireType(type)},`).join('\n')}
+}
+
+`,
+    bodyType: 'Result<Json<serde_json::Map<String, Value>>, axum::extract::rejection::JsonRejection>',
+    decode: `    let Json(body) = body.map_err(|_| StatusCode::BAD_REQUEST)?;
+${checks}    let args: Args${index} = serde_json::from_value(Value::Object(body)).map_err(|_| StatusCode::BAD_REQUEST)?;`,
+  };
+}
+
+function handler(operation, index, records, context) {
   const parameters = Object.entries(operation.args);
   const inputs = parameters.filter(([, type]) => type !== 'RpcContext');
-  const context = sdk.records.find(record => record.name === 'RpcContext');
   const authenticated = parameters.length !== inputs.length;
   const args = parameters.map(([name, type]) => type === 'RpcContext' ? 'context' : converted('args.' + name, type));
   const prepareContext = authenticated ? `
@@ -71,26 +100,7 @@ function handler(operation, index, sdk) {
         principal: principal.0,
         request_id: uuid::Uuid::new_v4().to_string(),
     };` : '';
-  const recordFields = inputs.filter(([, type]) => sdk.records.some(record => record.name === type));
-  const checks = recordFields.map(([name]) => `    if !body.get("${name}").is_some_and(Value::is_object) {
-        return Err(StatusCode::BAD_REQUEST);
-    }`).join('\n');
-  const argumentsType = inputs.length ? `#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Args${index} {
-${inputs.map(([name, type]) => `    ${name}: ${wireType(type)},`).join('\n')}
-}
-
-` : '';
-  const bodyType = inputs.length
-    ? 'Result<Json<serde_json::Map<String, Value>>, axum::extract::rejection::JsonRejection>'
-    : 'axum::body::Bytes';
-  const decode = inputs.length ? `    let Json(body) = body.map_err(|_| StatusCode::BAD_REQUEST)?;
-${checks ? checks + '\n' : ''}    let args: Args${index} = serde_json::from_value(Value::Object(body)).map_err(|_| StatusCode::BAD_REQUEST)?;`
-    : `    if !body.is_empty() {
-        let fields: serde_json::Map<String, Value> = serde_json::from_slice(&body).map_err(|_| StatusCode::BAD_REQUEST)?;
-        if !fields.is_empty() { return Err(StatusCode::BAD_REQUEST); }
-    }`;
+  const { argumentsType, bodyType, decode } = requestBody(inputs, index, records);
   return `${argumentsType}async fn call_${index}(
     ${authenticated ? 'principal: Option<axum::Extension<Principal>>,\n    ' : ''}body: ${bodyType},
 ) -> Result<Json<${wireType(operation.returns)}>, StatusCode> {${prepareContext}
@@ -102,15 +112,16 @@ ${decode}
 }
 
 export async function writeRustRoutes(directory, sdk) {
+  const context = sdk.records.find(record => record.name === 'RpcContext');
   const routes = sdk.exports.map((op, index) => `        .route("/rpc/${op.jsName}", post(call_${index}))`);
   const wire = [...sdk.enums.map(rpcEnum), ...sdk.records.filter(record => record.name !== 'RpcContext').map(rpcRecord)];
   const definitions = [
     `use ::${sdk.crateLibrary} as sdk_core;
 use axum::{http::StatusCode, routing::post, Json, Router};
 use serde_json::Value;`,
-    ...(sdk.records.some(record => record.name === 'RpcContext') ? ['#[derive(Clone)]\npub struct Principal(pub String);'] : []),
+    ...(context ? ['#[derive(Clone)]\npub struct Principal(pub String);'] : []),
     ...(wire.length ? [`mod wire {\nuse super::sdk_core;\n${wire.join('\n\n')}\n}`] : []),
-    ...sdk.exports.map((op, index) => handler(op, index, sdk)),
+    ...sdk.exports.map((op, index) => handler(op, index, sdk.records, context)),
     `pub fn router() -> Router {\n    Router::new()\n${routes.join('\n')}\n}`,
   ];
   await writeFile(join(directory, 'routes.rs'), definitions.join('\n\n') + '\n');
