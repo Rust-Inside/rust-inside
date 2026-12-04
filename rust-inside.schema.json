@@ -5,7 +5,7 @@
   "additionalProperties": false,
   "required": ["backend"],
   "oneOf": [{ "required": ["api"] }, { "required": ["exports"] }, { "required": ["uniffi"] }],
-  "allOf": [{ "if": { "required": ["clientPolicy"] }, "then": { "required": ["api"] } }, {
+  "allOf": [{ "if": { "required": ["attachments"] }, "then": { "required": ["api"] } }, { "if": { "required": ["clientPolicy"] }, "then": { "required": ["api"] } }, {
     "if": { "required": ["uniffi"] },
     "then": {
       "not": { "anyOf": [{ "required": ["name"] }, { "required": ["crate"] }, { "required": ["requiredApi"] }] },
@@ -43,6 +43,15 @@
         "android": { "$ref": "#/definitions/repository" },
         "flutter": { "$ref": "#/definitions/repository" },
         "web": { "$ref": "#/definitions/repository" }
+      }
+    },
+    "attachments": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["policyPath", "uploadPath"],
+      "properties": {
+        "policyPath": { "type": "string", "pattern": "^(?:/[a-zA-Z0-9_-]+)+$" },
+        "uploadPath": { "type": "string", "pattern": "^(?:/[a-zA-Z0-9_-]+)*/\\{parentId\\}(?:/[a-zA-Z0-9_-]+)*$" }
       }
     },
     "clientPolicy": {

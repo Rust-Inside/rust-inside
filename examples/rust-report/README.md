@@ -32,6 +32,8 @@ REPORT_VIDEO_EXTENSIONS=mp4
 
 Choose from `jpg`, `jpeg`, `png`, `webp` for photos and `mp4`, `mov` for videos. An empty list disables that kind of attachment. Each file can be up to 16 MiB. The server decodes images, checks the video container and video track, and stores the original bytes against a report owned by the authenticated user.
 
+Apps can call `uploadPolicy()` on the v0.5.0 SDK for picker settings, then pass the report ID and file to `uploadAttachment`.
+
 Authenticated clients fetch both lists and `max_bytes` from `GET /v1/upload-policy`. After submitting a report, send the file as the body of the following request. Success returns HTTP 201 and an `attachment_id`.
 
 ```sh

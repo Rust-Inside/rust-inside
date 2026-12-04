@@ -4,7 +4,9 @@
   "requiredApi": {
     "ios": [
       "report",
-      "canReport"
+      "canReport",
+      "uploadPolicy",
+      "uploadAttachment"
     ],
     "backend": [
       "report"
@@ -14,5 +16,9 @@
     "package": "report-policy",
     "export": "report_can_report",
     "method": "canReport"
+  },
+  "attachments": {
+    "policyPath": "/v1/upload-policy",
+    "uploadPath": "/v1/reports/{parentId}/attachments"
   }
 }

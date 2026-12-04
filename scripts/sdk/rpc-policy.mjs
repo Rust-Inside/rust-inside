@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { appendFile, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 
 // The supported local predicate ABI is (i32, i32) -> i32 (Rust's C ABI bool).
@@ -62,7 +62,7 @@ extension RpcClient {
 `;
 }
 
-async function insert(file, anchor, replacement) {
+export async function insert(file, anchor, replacement) {
   const source = await readFile(file, 'utf8');
   if (source.split(anchor).length !== 2) throw new Error(`Unexpected OpenAPI generator output in ${file}: ${anchor}`);
   await writeFile(file, source.replace(anchor, () => replacement));
@@ -123,18 +123,5 @@ ${marker}
     await writeFile(join(resources, sdk.name + '-policy.wasm'), bytes);
     const gradle = join(client, 'build.gradle');
     await insert(gradle, '\ndependencies {\n', "\ndependencies {\n    implementation 'com.dylibso.chicory:runtime:1.7.5'\n");
-    // The generated public constructor exposes OkHttp's Call.Factory.
-    await insert(gradle, 'implementation "com.squareup.okhttp3:okhttp:', 'api "com.squareup.okhttp3:okhttp:');
-    await insert(gradle, "apply plugin: 'kotlin'", "apply plugin: 'java-library'\napply plugin: 'kotlin'");
-    await appendFile(gradle, `
-java {
-    sourceCompatibility = JavaVersion.VERSION_17
-    targetCompatibility = JavaVersion.VERSION_17
-}
-kotlin.compilerOptions.jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
-publishing.publications {
-    sdk(MavenPublication) { from components.java }
-}
-`);
   }
 }

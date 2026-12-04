@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { wireVariant } from './rpc-openapi.mjs';
 import { swiftPolicy } from './rpc-policy.mjs';
@@ -107,8 +107,8 @@ public enum RpcError: LocalizedError {
 }
 
 public struct RpcClient: Sendable {
-    private let _baseURL: URL
-    private let _authorization: String?
+    let _baseURL: URL
+    let _authorization: String?
 
     public init(baseURL: URL, authorization: String? = nil) {
         self._baseURL = baseURL
@@ -140,6 +140,13 @@ ${sdk.exports.map(swiftMethod).join('\n\n')}
 }
 `),
   ]);
+  if (sdk.attachments) {
+    const template = await readFile(new URL('./package-templates/swift/Attachments.swift', import.meta.url), 'utf8');
+    const segments = sdk.attachments.uploadPath.slice(1).split('/').map(part => part === '{parentId}' ? 'parentId' : JSON.stringify(part));
+    await writeFile(join(source, 'Attachments.swift'), template
+      .replace('__POLICY_PATH__', JSON.stringify(sdk.attachments.policyPath.slice(1)))
+      .replace('__UPLOAD_PATH__', '[' + segments.join(', ') + ']'));
+  }
   if (bytes) await writeFile(join(source, 'ClientPolicy.swift'), swiftPolicy(sdk.clientPolicy, bytes));
   if (types.length) await writeFile(join(source, 'RpcTypes.swift'), types.join('\n\n') + '\n');
 }

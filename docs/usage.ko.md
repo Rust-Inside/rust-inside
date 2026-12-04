@@ -38,6 +38,12 @@ curl http://127.0.0.1:8080/rpc/formatHandle \
 { "clientPolicy": { "package": "report-policy", "export": "report_can_report", "method": "canReport" } }
 ```
 
+서버에서 파일 정책 조회와 바이너리 업로드를 제공한다면 매니페스트에 경로를 지정하세요. 생성된 SDK는 `uploadPolicy()`와 `uploadAttachment`를 제공합니다.
+
+```json
+{ "attachments": { "policyPath": "/v1/upload-policy", "uploadPath": "/v1/reports/{parentId}/attachments" } }
+```
+
 ## 인증과 저장
 
 서버에서 인증한 사용자가 필요하면 함수 인자에 `RpcContext`를 추가합니다. 구조체에는 `principal: String`과 `request_id: String` 공개 필드를 둡니다. 인증 미들웨어가 검증한 사용자를 `rpc::Principal`로 요청에 넣으면 라우터가 요청 ID를 생성해 함수에 전달합니다. SDK에는 클라이언트가 제공할 인자만 나타납니다. 동기 Rust 함수는 Tokio의 블로킹 작업에서 실행됩니다. [인증 미들웨어](../examples/rust-report/src/main.rs) · [SQLite 저장](../examples/rust-report/src/server/mod.rs)

@@ -38,6 +38,12 @@ To bundle a local rule, include its Rust `cdylib` in the service’s Cargo depen
 { "clientPolicy": { "package": "report-policy", "export": "report_can_report", "method": "canReport" } }
 ```
 
+For a server that implements the file policy and binary upload endpoints, set their paths in the manifest to generate `uploadPolicy()` and `uploadAttachment` in the SDK.
+
+```json
+{ "attachments": { "policyPath": "/v1/upload-policy", "uploadPath": "/v1/reports/{parentId}/attachments" } }
+```
+
 ## Authentication and persistence
 
 For authenticated operations, declare a `RpcContext` record with public `principal: String` and `request_id: String` fields and accept it as a function parameter. Authentication middleware inserts the verified identity as `rpc::Principal`. The router generates the request ID and passes the context to Rust. Clients supply only the public arguments. Synchronous functions run on Tokio's blocking pool. [Middleware](../examples/rust-report/src/main.rs) · [SQLite persistence](../examples/rust-report/src/server/mod.rs)

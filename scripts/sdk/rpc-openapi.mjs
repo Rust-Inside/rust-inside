@@ -38,6 +38,33 @@ export function rpcDocument(sdk, version = sdk.version) {
       },
     } };
   }
+  if (sdk.attachments) {
+    const json = name => ({ 'application/json': { schema: { $ref: '#/components/schemas/' + name } } });
+    const security = [{ authorization: [] }];
+    const extensions = { type: 'array', items: { type: 'string' } };
+    schemas.UploadPolicy = {
+      type: 'object', required: ['image_extensions', 'video_extensions', 'max_bytes'],
+      properties: { image_extensions: extensions, video_extensions: extensions, max_bytes: { type: 'integer', format: 'int32' } },
+    };
+    schemas.AttachmentReceipt = objectSchema([['attachment_id', 'String']]);
+    const { policyPath, uploadPath } = sdk.attachments;
+    if (paths[policyPath] || paths[uploadPath]) throw new Error('Attachment and RPC paths must be distinct');
+    paths[policyPath] = { get: {
+      operationId: 'uploadPolicy', security,
+      responses: { 200: { description: 'Current attachment policy', content: json('UploadPolicy') }, 401: { description: 'Unauthorized' } },
+    } };
+    paths[uploadPath] = { post: {
+      operationId: 'sendAttachment', security,
+      parameters: [['parentId', 'path'], ['filename', 'query']].map(([name, location]) =>
+        ({ name, in: location, required: true, schema: { type: 'string' } })),
+      requestBody: { required: true, content: { 'application/octet-stream': { schema: { type: 'string', format: 'binary' } } } },
+      responses: {
+        201: { description: 'Attachment saved', content: json('AttachmentReceipt') },
+        400: { description: 'Invalid filename' }, 401: { description: 'Unauthorized' }, 404: { description: 'Parent not found' },
+        413: { description: 'File exceeds the size limit' }, 415: { description: 'Unsupported file type' },
+      },
+    } };
+  }
   return {
     openapi: '3.0.3', info: { title: sdk.name, version }, paths,
     components: { schemas, securitySchemes: {

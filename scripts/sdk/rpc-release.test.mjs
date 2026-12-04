@@ -15,6 +15,15 @@ test('the Rust service and HTTP clients share the authenticated report contract'
   assert.equal(sdk.backend, 'rust');
   const doc = JSON.parse(await readFile(join(output, 'openapi.json'), 'utf8'));
   assert.equal(doc.paths['/rpc/canReport'], undefined);
+  const policy = doc.paths['/v1/upload-policy'].get;
+  assert.equal(policy.operationId, 'uploadPolicy');
+  const upload = doc.paths['/v1/reports/{parentId}/attachments'].post;
+  assert.equal(upload.requestBody.content['application/octet-stream'].schema.format, 'binary');
+  assert.deepEqual(upload.security, [{ authorization: [] }]);
+  assert.equal(upload.responses['201'].content['application/json'].schema.$ref, '#/components/schemas/AttachmentReceipt');
+  const swift = await readFile(join(output, 'swift/Sources/ReportsSDK/Attachments.swift'), 'utf8');
+  assert.match(swift, /public func uploadAttachment/);
+  assert.ok(!swift.includes('__UPLOAD_PATH__'));
   const bytes = await readFile(join(output, 'client-policy.wasm'));
   const { instance } = await WebAssembly.instantiate(bytes);
   const canReport = instance.exports[sdk.clientPolicy.export];

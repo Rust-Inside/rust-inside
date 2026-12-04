@@ -32,8 +32,7 @@ for post in feed.posts {
     let receipt = try await client.report(post.id, .spam)
     print("Reported \(post.id) \(receipt.reportId)")
     if let path = ProcessInfo.processInfo.environment["SAMPLE_ATTACHMENT"], !path.isEmpty {
-        let media = ReportMediaClient(origin: baseURL, authorization: auth)
-        let attachment = try await media.upload(URL(fileURLWithPath: path), to: receipt.reportId)
-        print("Attachment \(attachment)")
+        let attachment = try await client.uploadAttachment(receipt.reportId, file: URL(fileURLWithPath: path))
+        print("Attachment \(attachment.attachmentId)")
     }
 }
