@@ -5,12 +5,14 @@ import { generate } from './generate.mjs';
 import { writeRustRoutes } from './rpc-rust.mjs';
 import { writeSwiftRpcPackage } from './rpc-swift.mjs';
 import { rpcDocument } from './rpc-openapi.mjs';
+import { buildPolicy } from './rpc-policy.mjs';
 
 export async function generateRpc(manifestFile, outputDirectory, version) {
   const sdk = await generate(manifestFile, outputDirectory, { rpc: true });
+  const bytes = sdk.clientPolicy && await buildPolicy(manifestFile, sdk.clientPolicy, outputDirectory);
   await Promise.all([
     writeRustRoutes(outputDirectory, sdk),
-    writeSwiftRpcPackage(join(outputDirectory, 'swift'), sdk),
+    writeSwiftRpcPackage(join(outputDirectory, 'swift'), sdk, bytes),
     writeFile(join(outputDirectory, 'openapi.json'), JSON.stringify(rpcDocument(sdk, version), null, 2) + '\n'),
   ]);
   return sdk;

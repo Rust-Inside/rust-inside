@@ -1,6 +1,5 @@
 import Foundation
 import ReportsSDK
-import ReportPolicy
 
 struct Feed: Decodable {
     struct Post: Decodable {
@@ -27,7 +26,7 @@ guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.b
 let feed = try JSONDecoder().decode(Feed.self, from: bytes)
 let client = RpcClient(baseURL: baseURL, authorization: auth)
 for post in feed.posts {
-    guard report_can_report(feed.viewer_id, post.author_id) else {
+    guard try client.canReport(feed.viewer_id, post.author_id) else {
         print("Skipped \(post.id)")
         continue
     }

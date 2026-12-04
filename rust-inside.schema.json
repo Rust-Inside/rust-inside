@@ -5,7 +5,7 @@
   "additionalProperties": false,
   "required": ["backend"],
   "oneOf": [{ "required": ["api"] }, { "required": ["exports"] }, { "required": ["uniffi"] }],
-  "allOf": [{
+  "allOf": [{ "if": { "required": ["clientPolicy"] }, "then": { "required": ["api"] } }, {
     "if": { "required": ["uniffi"] },
     "then": {
       "not": { "anyOf": [{ "required": ["name"] }, { "required": ["crate"] }, { "required": ["requiredApi"] }] },
@@ -43,6 +43,17 @@
         "android": { "$ref": "#/definitions/repository" },
         "flutter": { "$ref": "#/definitions/repository" },
         "web": { "$ref": "#/definitions/repository" }
+      }
+    },
+    "clientPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["package", "export", "method"],
+      "description": "Bundle a local (i32, i32) -> bool Rust predicate in each HTTP SDK.",
+      "properties": {
+        "package": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*$" },
+        "export": { "$ref": "#/definitions/snakeName" },
+        "method": { "type": "string", "pattern": "^can[A-Z][a-zA-Z0-9]*$" }
       }
     },
     "requiredApi": {

@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { wireVariant } from './rpc-openapi.mjs';
+import { swiftPolicy } from './rpc-policy.mjs';
 
 const swiftTypes = new Map([
   ['String', 'String'],
@@ -63,8 +64,15 @@ ${codingKeys(args, '        ')}
     }`;
 }
 
-export async function writeSwiftRpcPackage(directory, sdk) {
+export async function writeSwiftRpcPackage(directory, sdk, bytes) {
   const source = join(directory, 'Sources', sdk.module);
+  // WasmKit 0.2 supports Swift 6.0 and macOS 14. swift-system 1.7 added a conflicting stat() overload.
+  const dependencies = bytes ? `dependencies: [
+        .package(url: "https://github.com/swiftwasm/WasmKit.git", exact: "0.2.2"),
+        .package(url: "https://github.com/apple/swift-system", "1.5.0"..<"1.7.0"),
+    ],
+    ` : '';
+  const policyProducts = bytes ? ', dependencies: [.product(name: "WasmKit", package: "WasmKit"), .product(name: "SystemPackage", package: "swift-system")]' : '';
   const types = [
     ...(sdk.enums ?? []).map(swiftEnum),
     ...(sdk.records ?? []).filter(record => record.name !== 'RpcContext').map(swiftRecord),
@@ -78,7 +86,7 @@ let package = Package(
     name: "${sdk.module}",
     platforms: [.iOS(.v18), .macOS(.v14)],
     products: [.library(name: "${sdk.module}", targets: ["${sdk.module}"])],
-    targets: [.target(name: "${sdk.module}")]
+    ${dependencies}targets: [.target(name: "${sdk.module}"${policyProducts})]
 )
 `),
     writeFile(join(source, 'RpcClient.swift'), `import Foundation
@@ -87,12 +95,12 @@ import FoundationNetworking
 #endif
 
 public enum RpcError: LocalizedError {
-    case invalidResponse
+    case invalidResponse${bytes ? '\n    case invalidPolicy' : ''}
     case httpStatus(Int)
 
     public var errorDescription: String? {
         switch self {
-        case .invalidResponse: "The RPC server did not send an HTTP response."
+        case .invalidResponse: "The RPC server did not send an HTTP response."${bytes ? '\n        case .invalidPolicy: "Invalid bundled client policy."' : ''}
         case .httpStatus(let code): "The RPC server returned HTTP \\(code)."
         }
     }
@@ -132,5 +140,6 @@ ${sdk.exports.map(swiftMethod).join('\n\n')}
 }
 `),
   ]);
+  if (bytes) await writeFile(join(source, 'ClientPolicy.swift'), swiftPolicy(sdk.clientPolicy, bytes));
   if (types.length) await writeFile(join(source, 'RpcTypes.swift'), types.join('\n\n') + '\n');
 }

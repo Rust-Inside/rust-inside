@@ -30,6 +30,14 @@ curl http://127.0.0.1:8080/rpc/formatHandle \
 
 생성기는 빈 출력 디렉터리를 사용합니다. 각 실행은 Rust 서버 라우트, `swift/`의 SwiftPM 소스 패키지, `openapi.json`을 생성합니다. RPC 입력과 반환값에는 `String`, `i32`, `i64`, 필드 없는 enum 및 이 타입들로 구성된 공개 구조체를 쓸 수 있습니다. `Result<T, String>`은 성공 시 T를 반환하고 실패 시 HTTP 500을 반환합니다. HTTP 오류를 직접 지정하려면 `axum::http::StatusCode`를 가져와 `Result<T, StatusCode>`를 반환하세요. JSON 키는 Rust 필드명, enum 값은 `SCREAMING_SNAKE_CASE`입니다.
 
+## SDK에 Rust 규칙 포함하기
+
+로컬 규칙을 SDK에 넣으려면 서비스의 Cargo 의존성에 해당 `cdylib`를 포함하고 아래 설정을 추가하세요. 규칙은 두 `i32`를 받아 `bool`을 반환하는 C ABI 함수를 내보내며 외부 Wasm 함수를 호출하지 않아야 합니다. SDK 생성 환경에서 `rustup target add wasm32-unknown-unknown`을 한 번 실행하세요. 릴리스 워크플로는 이 단계를 자동으로 실행합니다.
+
+```json
+{ "clientPolicy": { "package": "report-policy", "export": "report_can_report", "method": "canReport" } }
+```
+
 ## 인증과 저장
 
 서버에서 인증한 사용자가 필요하면 함수 인자에 `RpcContext`를 추가합니다. 구조체에는 `principal: String`과 `request_id: String` 공개 필드를 둡니다. 인증 미들웨어가 검증한 사용자를 `rpc::Principal`로 요청에 넣으면 라우터가 요청 ID를 생성해 함수에 전달합니다. SDK에는 클라이언트가 제공할 인자만 나타납니다. 동기 Rust 함수는 Tokio의 블로킹 작업에서 실행됩니다. [인증 미들웨어](../examples/rust-report/src/main.rs) · [SQLite 저장](../examples/rust-report/src/server/mod.rs)

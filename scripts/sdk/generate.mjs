@@ -48,7 +48,7 @@ function validateRequirements(requirements, destinations) {
 }
 
 export function parseManifest(input, { rpc = false } = {}) {
-  fields(input, ['$schema', 'crate', 'name', 'backend', 'repositories', 'exports', 'api', 'uniffi', 'requiredApi'], 'manifest');
+  fields(input, ['$schema', 'crate', 'name', 'backend', 'repositories', 'exports', 'api', 'uniffi', 'requiredApi', 'clientPolicy'], 'manifest');
   if (input.$schema !== undefined && (typeof input.$schema !== 'string' || input.$schema.length === 0)) {
     throw new Error('$schema must be a nonempty reference to the manifest schema');
   }
@@ -71,6 +71,16 @@ export function parseManifest(input, { rpc = false } = {}) {
     if (typeof destination !== 'string') throw new Error(`Expected repositories.${platform} to be a GitHub repository or null`);
     repositories[platform] = repositoryName(destination);
   }
+  if (input.clientPolicy !== undefined) {
+    if (!rpc || !input.api) throw new Error('clientPolicy requires Rust HTTP generation');
+    fields(input.clientPolicy, ['package', 'export', 'method'], 'clientPolicy');
+    const policy = input.clientPolicy;
+    if (typeof policy.package !== 'string' || !/^[a-z][a-z0-9_-]*$/.test(policy.package) ||
+        typeof policy.export !== 'string' || !snake.test(policy.export) ||
+        typeof policy.method !== 'string' || !/^can[A-Z][a-zA-Z0-9]*$/.test(policy.method)) {
+      throw new Error('Expected clientPolicy package, snake_case export and a canX method');
+    }
+  }
   if (input.uniffi !== undefined) {
     if (input.requiredApi !== undefined) throw new Error('requiredApi does not support existing UniFFI bindings');
     fields(input.uniffi, ['crate'], 'uniffi');
@@ -87,6 +97,7 @@ export function parseManifest(input, { rpc = false } = {}) {
     return { uniffi: true, crate: manifest, backend, repositories };
   }
   const config = { crate, name: input.name, backend, repositories };
+  if (input.clientPolicy) config.clientPolicy = input.clientPolicy;
   if (input.requiredApi !== undefined) {
     const destinations = Object.keys(repositories);
     validateRequirements(input.requiredApi, rpc ? ['ios', 'backend', ...destinations] : destinations);
@@ -306,8 +317,12 @@ export async function generate(manifestFile, outputDirectory, { rpc = false } = 
   };
   if (rpc) {
     const exports = api.exports.filter(fn => fn.platforms?.length === 1 && fn.platforms[0] === 'backend');
+    if (config.clientPolicy && exports.some(fn => fn.jsName === config.clientPolicy.method)) {
+      throw new Error('Client policy and RPC method names must be distinct');
+    }
     for (const [platform, required] of Object.entries(config.requiredApi ?? {})) {
-      checkRequiredApi(platform, required, { exports });
+      const methods = config.clientPolicy && platform !== 'backend' ? [...exports, { jsName: config.clientPolicy.method }] : exports;
+      checkRequiredApi(platform, required, { exports: methods });
     }
     if (!exports.length) throw new Error('Declare at least one public RPC function with #[rust_inside::server]');
     const scalarTypes = new Set(['i32', 'i64', 'String']);
@@ -342,6 +357,7 @@ export async function generate(manifestFile, outputDirectory, { rpc = false } = 
     }
     const sdk = {
       ...describe({ exports }, config.repositories), rpc: true, records, enums, version: producer.version,
+      ...(config.clientPolicy ? { clientPolicy: config.clientPolicy } : {}),
       crateLibrary: libraryTarget.name.replaceAll('-', '_'),
       ...(Object.keys(config.requiredApi ?? {}).length ? { requiredApi: config.requiredApi } : {}),
     };

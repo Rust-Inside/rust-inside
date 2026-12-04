@@ -53,9 +53,12 @@ jobs:
           import { parseManifest } from './tools/scripts/sdk/generate.mjs';
           const manifest = JSON.parse(readFileSync(resolve('source', process.env.MANIFEST)));
           const { repositories } = parseManifest(manifest, { rpc: true });
+          console.log('has_policy=' + Boolean(manifest.clientPolicy));
           console.log('repositories=' + JSON.stringify(repositories));
           console.log('generate_openapi_clients=' + Boolean(repositories.android || repositories.flutter || repositories.web));
           JS
+      - if: steps.clients.outputs.has_policy == 'true'
+        run: rustup target add wasm32-unknown-unknown
       - if: steps.clients.outputs.generate_openapi_clients == 'true'
         uses: actions/setup-java@v5
         with:

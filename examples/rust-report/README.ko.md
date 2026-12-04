@@ -10,6 +10,6 @@ macOS에서 Xcode, rustup, Node.js 22 이상, Python 3, Swift 6 이상, curl을 
 bash examples/rust-report/verify.sh
 ```
 
-스크립트는 Rust 규칙을 Apple XCFramework로 빌드해 Swift 예제에 연결합니다. 예제는 본인 글 `post-own`을 건너뛰고 다른 사람의 `post-42`만 신고합니다. 검증은 앱을 건너뛰고 보낸 본인 글 신고가 HTTP 403인지, SQLite에 접수증 한 건만 남았는지도 확인합니다.
+스크립트가 컴파일한 Rust 규칙을 Swift SDK에 포함합니다. 앱에서는 같은 클라이언트의 `canReport`로 확인하고 `report`로 서버에 접수합니다. 예제는 본인 글 `post-own`을 건너뛰고 다른 사람의 `post-42`만 신고합니다. 검증은 앱을 건너뛰고 보낸 본인 글 신고가 HTTP 403인지, SQLite에 접수증 한 건만 남았는지도 확인합니다.
 
 빈 디렉터리를 인자로 넘기면 생성한 SDK와 DB를 보관합니다. [Swift 호출부](swift-example/Sources/RpcExample/main.swift) · [서버 검사와 저장](store/src/lib.rs)

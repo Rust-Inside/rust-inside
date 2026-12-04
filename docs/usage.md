@@ -30,6 +30,14 @@ curl http://127.0.0.1:8080/rpc/formatHandle \
 
 Generate into an empty directory. Each run writes the Rust routes, a SwiftPM source package in `swift/` and an OpenAPI document. RPC supports `String`, `i32`, `i64`, fieldless enums and public records with fields of those types. Functions returning `Result<T, String>` return T on success and HTTP 500 on failure. To return a specific HTTP error, import `axum::http::StatusCode` and return `Result<T, StatusCode>`. JSON keys use Rust field names. Enum values use `SCREAMING_SNAKE_CASE`.
 
+## Bundle a Rust rule in the SDK
+
+To bundle a local rule, include its Rust `cdylib` in the service’s Cargo dependencies and add the following manifest field. Export a C ABI function taking two `i32` values and returning `bool`, with no Wasm imports. Install `wasm32-unknown-unknown` with `rustup target add wasm32-unknown-unknown` on the generator host. The release workflow installs the target automatically.
+
+```json
+{ "clientPolicy": { "package": "report-policy", "export": "report_can_report", "method": "canReport" } }
+```
+
 ## Authentication and persistence
 
 For authenticated operations, declare a `RpcContext` record with public `principal: String` and `request_id: String` fields and accept it as a function parameter. Authentication middleware inserts the verified identity as `rpc::Principal`. The router generates the request ID and passes the context to Rust. Clients supply only the public arguments. Synchronous functions run on Tokio's blocking pool. [Middleware](../examples/rust-report/src/main.rs) · [SQLite persistence](../examples/rust-report/src/server/mod.rs)

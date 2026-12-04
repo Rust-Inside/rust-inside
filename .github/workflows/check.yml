@@ -15,7 +15,7 @@ jobs:
           node-version: '22'
       - name: Check Rust tooling
         run: |
-          rustup toolchain install stable --profile minimal --component rustfmt,clippy
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy --target wasm32-unknown-unknown
           for manifest in annotations/Cargo.toml scripts/sdk/discover/Cargo.toml; do
             cargo +stable fmt --manifest-path "$manifest" -- --check
             cargo +stable clippy --locked --manifest-path "$manifest" -- -D warnings

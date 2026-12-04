@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
-import { cp, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { copyFile, cp, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { addPolicy } from './rpc-policy.mjs';
 import { validateVersion } from './distribute.mjs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -35,6 +36,16 @@ export async function packageRpcClients(generated, output, version) {
         execFileSync('java', ['-jar', jar, 'generate', '-g', generator, '-i', join(generated, 'openapi.json'),
           '-o', client, '--git-user-id', owner, '--git-repo-id', repository, '--additional-properties', options + ',hideGenerationTimestamp=true',
           '--global-property', 'apiDocs=false,modelDocs=false,apiTests=false,modelTests=false'], { stdio: 'inherit' });
+      }
+      if (sdk.clientPolicy && platform !== 'ios') {
+        await addPolicy(platform, client, sdk, await readFile(join(generated, 'client-policy.wasm')));
+        if (platform === 'android') {
+          execFileSync('bash', ['gradlew', '--no-daemon', 'jar', 'generateMetadataFileForSdkPublication'], { cwd: client, stdio: 'inherit' });
+          const jar = sdk.name + '-android-' + version + '.jar';
+          await copyFile(join(client, 'build/libs', jar), join(target, jar));
+          await copyFile(join(client, 'build/publications/sdk/module.json'), join(target, jar.replace(/\.jar$/, '.module')));
+          for (const dir of ['build', '.gradle', '.kotlin']) await rm(join(client, dir), { recursive: true, force: true });
+        }
       }
       const license = join(generated, 'LICENSE');
       await cp(license, join(client, 'LICENSE')).catch(error => { if (error.code !== 'ENOENT') throw error; });

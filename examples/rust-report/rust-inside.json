@@ -2,7 +2,17 @@
   "api": "src/api.rs",
   "backend": "rust",
   "requiredApi": {
-    "ios": ["report"],
-    "backend": ["report"]
+    "ios": [
+      "report",
+      "canReport"
+    ],
+    "backend": [
+      "report"
+    ]
+  },
+  "clientPolicy": {
+    "package": "report-policy",
+    "export": "report_can_report",
+    "method": "canReport"
   }
 }

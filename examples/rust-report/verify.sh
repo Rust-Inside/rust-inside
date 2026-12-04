@@ -17,6 +17,7 @@ cleanup() {
   if [[ -n "$temporary" ]]; then rm -rf -- "$temporary"; fi
 }
 trap cleanup EXIT
+rustup target add wasm32-unknown-unknown
 node "$root/scripts/sdk/generate-rpc.mjs" "$example/rust-inside.json" "$output"
 export RUST_INSIDE_ROUTES="$output/routes.rs" REPORT_DATABASE="$output/reports.db"
 REPORT_DEMO_PASSWORD="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
@@ -38,7 +39,6 @@ status() { curl -sS --max-time 5 -o /dev/null -w '%{http_code}' -H 'Content-Type
 [[ "$(status -u "martin:$REPORT_DEMO_PASSWORD" -d '{"target_id":"post-own","reason":"SPAM"}')" == 403 ]]
 [[ "$(status -u "martin:$REPORT_DEMO_PASSWORD" -d '{"target_id":"missing","reason":"SPAM"}')" == 404 ]]
 cp -R "$example/swift-example" "$output/swift-example"
-bash "$example/policy/build.sh" apple "$output/swift-example/vendor"
 result="$(swift run --package-path "$output/swift-example" RpcExample "$origin")"
 echo "$result"
 grep -qx 'Skipped post-own' <<< "$result"

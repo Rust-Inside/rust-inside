@@ -14,6 +14,15 @@ test('the Rust service and HTTP clients share the authenticated report contract'
   const sdk = await generateRpc(manifest, output);
   assert.equal(sdk.backend, 'rust');
   const doc = JSON.parse(await readFile(join(output, 'openapi.json'), 'utf8'));
+  assert.equal(doc.paths['/rpc/canReport'], undefined);
+  const bytes = await readFile(join(output, 'client-policy.wasm'));
+  const { instance } = await WebAssembly.instantiate(bytes);
+  const canReport = instance.exports[sdk.clientPolicy.export];
+  assert.equal(canReport(42, 42), 0);
+  assert.equal(canReport(-2147483648, 2147483647), 1);
+  const policySource = await readFile(join(output, 'swift/Sources/ReportsSDK/ClientPolicy.swift'), 'utf8');
+  assert.ok(policySource.includes(bytes.toString('base64')));
+  assert.match(policySource, /public func canReport/);
   const op = doc.paths['/rpc/report'].post;
   assert.deepEqual(op.requestBody.content['application/json'].schema.required, ['target_id', 'reason']);
   assert.equal(op.responses['200'].content['application/json'].schema.$ref, '#/components/schemas/ReportReceipt');

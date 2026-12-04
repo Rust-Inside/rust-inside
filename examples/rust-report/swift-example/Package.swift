@@ -6,10 +6,9 @@ let package = Package(
     platforms: [.macOS(.v14)],
     dependencies: [.package(path: "../swift")],
     targets: [
-        .binaryTarget(name: "ReportPolicy", path: "vendor/ReportPolicy.xcframework"),
         .executableTarget(
             name: "RpcExample",
-            dependencies: ["ReportPolicy", .product(name: "ReportsSDK", package: "swift")]
+            dependencies: [.product(name: "ReportsSDK", package: "swift")]
         )
     ]
 )
